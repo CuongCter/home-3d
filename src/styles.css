@@ -48,7 +48,8 @@ header .field input {
   font-weight: 650;
   font-stretch: 108%;
 }
-header .field input:hover { border-color: var(--rule); }
+header .field input:hover:not(:read-only) { border-color: var(--rule); }
+header .field input:read-only { cursor: default; }
 .save { color: var(--muted); font-size: 13.5px; }
 .save.failed { color: var(--brick); font-weight: 600; }
 .actions { display: flex; gap: 8px; }
@@ -113,7 +114,9 @@ nav button {
   font-size: 13px;
   font-weight: 550;
 }
-nav button:hover { background: var(--lime); }
+nav button:hover:not(:disabled) { background: var(--lime); }
+nav .mode { color: var(--shutter); border-bottom: 1px solid var(--rule); }
+nav .mode:disabled { opacity: 0.45; cursor: default; }
 nav button[aria-pressed='true'] { background: var(--shutter); color: #fff; }
 nav button:focus-visible { outline-offset: -4px; }
 nav button[aria-pressed='true']:focus-visible { outline-color: #fff; }
@@ -294,6 +297,8 @@ main { grid-area: main; position: relative; min-width: 0; }
 .sun-place select { min-width: 0; padding: 6px 6px; border: 1px solid var(--rule); border-radius: 5px; background: #fff; font: inherit; color: inherit; }
 .dial { width: 52px; height: 52px; cursor: grab; touch-action: none; border-radius: 50%; }
 .dial:active { cursor: grabbing; }
+.dial[aria-disabled='true'] { cursor: default; opacity: 0.6; }
+.sun-place select:disabled { opacity: 0.6; }
 @container (min-width: 800px) {
   .sun-panel { width: auto; left: 14px; grid-template-columns: minmax(220px, 1fr) 320px minmax(0, 270px); align-items: center; gap: 18px; padding: 6px 12px; }
 }
@@ -392,6 +397,7 @@ dialog .warning { padding: 8px 10px; border-left: 3px solid var(--brick); backgr
 .inspector section { display: grid; gap: 11px; padding: 16px; border-bottom: 1px solid var(--rule); }
 .inspector h2 { font-size: 16px; font-weight: 700; font-stretch: 106%; }
 .inspector p { color: var(--muted); }
+.inspector section > .primary { justify-self: start; }
 .inspector .warning { padding: 8px 10px; border-left: 3px solid var(--brick); background: #fbe9e4; color: var(--ink); font-size: 14px; }
 
 .inspector .field { display: grid; grid-template-columns: 1fr 128px; align-items: center; gap: 10px; }
@@ -435,6 +441,7 @@ dd, .num { font-variant-numeric: tabular-nums; }
   }
   nav { flex-direction: row; border: 0; border-block: 1px solid var(--rule); }
   nav button { flex: 1; padding: 7px 4px; }
+  nav .mode { border-bottom: 0; border-right: 1px solid var(--rule); }
   .inspector { border-left: 0; }
   .app > header { gap: 8px; padding: 0 8px; }
   header .field { min-width: 0; flex: 1; }

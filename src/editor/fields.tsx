@@ -50,10 +50,11 @@ export function LengthField({ label, value, min = 1, max = 100_000, step = 50, o
   )
 }
 
-export function TextField({ label, value, hideLabel, onChange }: {
+export function TextField({ label, value, hideLabel, readOnly, onChange }: {
   label: string
   value: string
   hideLabel?: boolean
+  readOnly?: boolean
   onChange: (text: string) => void
 }) {
   const id = useId()
@@ -71,6 +72,7 @@ export function TextField({ label, value, hideLabel, onChange }: {
         id={id}
         value={text}
         maxLength={60}
+        readOnly={readOnly}
         autoComplete="off"
         onChange={(e) => setText(e.target.value)}
         onBlur={save}

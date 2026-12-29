@@ -50,6 +50,8 @@ interface State {
 
   /** Tầng đang vẽ, đếm từ 0 ở dưới cùng. */
   floor: number
+  /** Chỉ khi bật chỉnh sửa thì bản vẽ mới thay đổi được; còn lại là chỉ xem. */
+  editing: boolean
   tool: Tool
   selection: Selection
   /** Các góc của chuỗi tường đang vẽ. */
@@ -95,6 +97,7 @@ interface State {
   cancelDrag: () => void
   undo: () => void
   redo: () => void
+  setEditing: (on: boolean) => void
   setTool: (tool: Tool) => void
   select: (selection: Selection) => void
   deleteSelected: () => void
@@ -155,12 +158,18 @@ export const useStore = create<State>()((set, get) => {
       selection: keepSelection(project, s.selection),
     }))
 
+  /** Mọi thay đổi trên bản vẽ đi qua đây, nên ở chế độ xem không thao tác nào lọt được. */
+  const edit = (project: Project) => {
+    if (get().editing) record(project)
+  }
+
   return {
     project: emptyProject(),
     past: [],
     future: [],
     base: null,
     floor: 0,
+    editing: true,
     tool: 'wall',
     selection: null,
     chain: [],
@@ -182,32 +191,36 @@ export const useStore = create<State>()((set, get) => {
     door: { style: 'single', width: 900, height: 2200 },
     window: { width: 1200, height: 1400, sill: 900 },
 
-    commit: (plan) => record(withPlan(get().project, plan)),
+    commit: (plan) => edit(withPlan(get().project, plan)),
     replaceProject: (project) => {
       record(project)
       set({ notice: null, floor: 0, walking: false })
+      // Nhà có sẵn thì mở ra để xem, trang trống thì vào vẽ luôn.
       const empty = isEmptyProject(project)
-      get().setTool(empty ? 'wall' : 'select')
+      get().setEditing(empty)
+      if (empty) get().setTool('wall')
       get().fit()
     },
-    rename: (name) => record({ ...get().project, name }),
+    rename: (name) => edit({ ...get().project, name }),
     setSite: (patch) => {
       const { project } = get()
-      record({ ...project, site: { ...DEFAULT_SITE, ...project.site, ...patch } })
+      edit({ ...project, site: { ...DEFAULT_SITE, ...project.site, ...patch } })
     },
     setFacade: (facade) => {
       const { project } = get()
-      record({ ...project, floors: project.floors.map((f) => ({ ...f, facade })) })
+      edit({ ...project, floors: project.floors.map((f) => ({ ...f, facade })) })
     },
+    // Đơn giá không thuộc bản vẽ, nên sửa được cả khi đang xem.
     setCost: (cost) => record({ ...get().project, cost }),
     setRoof: (patch) => {
-      const { project } = get()
+      const { project, editing } = get()
+      if (!editing) return
       const roof = { ...DEFAULT_ROOF, ...project.roof, ...patch }
       record({ ...project, roof })
       // Đang nhìn xuống các phòng thì mái bị bỏ đi, nên hiện đủ cả nhà để thấy ngay mái vừa chọn.
       if (roof.kind !== 'flat') set({ wallMode: 'full', floorsShown: 'all' })
     },
-    setTrim: (trim) => record({ ...get().project, trim }),
+    setTrim: (trim) => edit({ ...get().project, trim }),
 
     setFloor: (index) => {
       const { floor, project, base, placing } = get()
@@ -216,8 +229,8 @@ export const useStore = create<State>()((set, get) => {
       set({ floor: index, chain: [], selection: null, ghost: null, placing })
     },
     addFloor: (mode) => {
-      const { project, base } = get()
-      if (base) return
+      const { project, base, editing } = get()
+      if (base || !editing) return
       const floors = [...project.floors, newFloor(project, planOf(project), mode)]
       record({ ...project, floors })
       get().setFloor(floors.length - 1)
@@ -225,15 +238,15 @@ export const useStore = create<State>()((set, get) => {
       get().fitModel()
     },
     deleteFloor: (index) => {
-      const { project, base, floor } = get()
-      if (base || project.floors.length < 2) return
+      const { project, base, floor, editing } = get()
+      if (base || !editing || project.floors.length < 2) return
       set({ chain: [], selection: null, ghost: null, floor: Math.max(0, floor >= index ? floor - 1 : floor) })
       record({ ...project, floors: project.floors.filter((_, i) => i !== index) })
       get().fitModel()
     },
 
-    beginDrag: () => set((s) => ({ base: s.project })),
-    dragTo: (plan) => set((s) => ({ project: withPlan(s.project, plan) })),
+    beginDrag: () => set((s) => (s.editing ? { base: s.project } : {})),
+    dragTo: (plan) => set((s) => (s.base ? { project: withPlan(s.project, plan) } : {})),
     endDrag: () => {
       const { base, project } = get()
       if (!base) return
@@ -246,8 +259,8 @@ export const useStore = create<State>()((set, get) => {
     cancelDrag: () => set((s) => (s.base ? { project: s.base, base: null } : {})),
 
     undo: () => {
-      const { past, project, future, chain, base, selection, floor: current } = get()
-      if (base) return
+      const { past, project, future, chain, base, selection, editing, floor: current } = get()
+      if (base || !editing) return
       // Đang vẽ mà chưa đặt đoạn nào thì hoàn tác chỉ bỏ điểm bắt đầu.
       if (chain.length === 1) return set({ chain: [] })
       const prev = past.at(-1)
@@ -264,8 +277,8 @@ export const useStore = create<State>()((set, get) => {
       })
     },
     redo: () => {
-      const { past, project, future, base, selection, floor: current } = get()
-      if (base || !future.length) return
+      const { past, project, future, base, selection, editing, floor: current } = get()
+      if (base || !editing || !future.length) return
       const floor = changedFloor(project, future[0], current)
       set({
         floor,
@@ -277,9 +290,18 @@ export const useStore = create<State>()((set, get) => {
       })
     },
 
+    setEditing: (editing) => {
+      const { base, selection } = get()
+      if (base) return
+      get().setTool('select')
+      // Đang xem một phòng mà bấm Chỉnh sửa thì sửa luôn phòng đó.
+      set({ editing, selection: editing ? selection : null })
+    },
     setTool: (tool) =>
       set((s) => ({
         tool,
+        // Cầm một công cụ vẽ lên cũng là bắt đầu chỉnh sửa.
+        editing: s.editing || tool !== 'select',
         walking: false,
         chain: [],
         selection: null,
@@ -297,7 +319,7 @@ export const useStore = create<State>()((set, get) => {
       if (selection?.type === 'furniture') commit(deleteFurniture(plan, selection.id))
     },
 
-    pickUp: (type) => set({ placing: { type, angle: 0 }, ghost: null, selection: null }),
+    pickUp: (type) => set((s) => (s.editing ? { placing: { type, angle: 0 }, ghost: null, selection: null } : {})),
     moveGhost: (at, options) => {
       const { placing, project } = get()
       if (!placing) return

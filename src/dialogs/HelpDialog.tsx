@@ -3,8 +3,8 @@ import { closeDialog, Dialog } from './Dialog'
 
 const SECTIONS: { title: string; rows: [string, string][] }[] = [
   {
-    title: 'Chọn công cụ',
-    rows: [['V', 'Chọn và kéo'], ['W', 'Vẽ tường'], ['D', 'Cửa đi'], ['S', 'Cửa sổ'], ['N', 'Nội thất']],
+    title: 'Chỉnh sửa và công cụ',
+    rows: [['E', 'Bật hoặc tắt chỉnh sửa'], ['V', 'Chọn và kéo'], ['W', 'Vẽ tường'], ['D', 'Cửa đi'], ['S', 'Cửa sổ'], ['N', 'Nội thất']],
   },
   {
     title: 'Khi vẽ tường',

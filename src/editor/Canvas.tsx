@@ -40,6 +40,7 @@ export function Canvas() {
   const below = usePlanBelow()
   const holes = stairVoids(below)
   const north = useStore((s) => s.project.site?.north)
+  const editing = useStore((s) => s.editing)
   const tool = useStore((s) => s.tool)
   const view = useStore((s) => s.view)
   const viewport = useStore((s) => s.viewport)
@@ -52,7 +53,7 @@ export function Canvas() {
   const [hover, setHover] = useState<Selection>(null)
   const placing = useStore((s) => s.placing)
   const furnitureGhost = useStore((s) => s.ghost)
-  const editing = tool === 'select' || tool === 'furnish'
+  const arranging = tool === 'select' || tool === 'furnish'
   const chosen = selection?.type === 'furniture' ? plan.furniture.find((f) => f.id === selection.id) : undefined
 
   const [snap, setSnap] = useState<Snap | null>(null)
@@ -60,6 +61,8 @@ export function Canvas() {
   const [typed, setTyped] = useState('')
   const [space, setSpace] = useState(false)
   const [panning, setPanning] = useState(false)
+  /** Vừa bấm vào một món khi đang chỉ xem: nhắc cách bật chỉnh sửa. */
+  const [touched, setTouched] = useState(false)
 
   const { shapes, rooms } = derive(plan)
   const from = chain.at(-1)
@@ -101,7 +104,13 @@ export function Canvas() {
   useEffect(() => {
     setGhost(null)
     setHover(null)
-  }, [tool])
+    setTouched(false)
+  }, [tool, editing])
+  useEffect(() => {
+    if (!touched) return
+    const timer = setTimeout(() => setTouched(false), 5000)
+    return () => clearTimeout(timer)
+  }, [touched])
 
   /* ---------- Thao tác vẽ ---------- */
 
@@ -201,6 +210,11 @@ export function Canvas() {
       setPanning(true)
       return
     }
+    if (!editing) {
+      // Chỉ xem thì bấm vào đâu cũng là kéo bản vẽ.
+      drag.current = { kind: 'pan', at: screen, view, moved: false, clear: true }
+      return
+    }
     // Đọc lại từ store vì ô nhập vừa mất tiêu điểm có thể đã ghi thay đổi.
     const s = useStore.getState()
     const current = planOf(s.project)
@@ -272,8 +286,9 @@ export function Canvas() {
       return
     }
     if (placing) return useStore.getState().moveGhost(world, snapOptions(e))
+    if (!editing) return
     if (tool === 'wall') setSnap(snapPoint(plan, world, { ...snapOptions(e), from }))
-    else if (editing) setHover(pickAt(plan, world))
+    else if (arranging) setHover(pickAt(plan, world))
     else if (tool === 'door' || tool === 'window') setGhost(openingAt(world, tool))
   }
 
@@ -323,7 +338,11 @@ export function Canvas() {
       setSnap(null)
       useStore.getState().endDrag()
     }
-    if (d?.kind === 'pan' && d.clear && !d.moved) useStore.getState().select(null)
+    if (d?.kind === 'pan' && d.clear && !d.moved) {
+      useStore.getState().select(null)
+      const item = editing ? null : hitTest(plan, locate(e).world, view.k)
+      setTouched(!!item && item.type !== 'room')
+    }
     // Nhấn giữ rồi kéo cũng vẽ được một đoạn, tiện cho bút và màn hình cảm ứng.
     if (d?.kind === 'draw') {
       const { screen, world } = locate(e)
@@ -401,12 +420,19 @@ export function Canvas() {
         e.preventDefault()
         return setSpace(true)
       }
+      if (e.code === 'KeyE' && !(s.editing && isEmptyProject(s.project))) return s.setEditing(!s.editing)
       if (e.key === 'Delete' || e.key === 'Backspace') return s.base ? undefined : s.deleteSelected()
       if (s.base) return
       if (e.key === 'PageUp' || e.key === 'PageDown') {
         e.preventDefault()
         return s.setFloor(s.floor + (e.key === 'PageUp' ? 1 : -1))
       }
+      if (e.code === 'KeyF') {
+        s.fit()
+        return s.fitModel()
+      }
+      // Các phím còn lại đều để sửa bản vẽ.
+      if (!s.editing) return
       if (e.code === 'KeyR') return s.rotate(e.shiftKey ? 15 : 90)
       const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
       if (arrow && s.selection?.type === 'furniture' && !(e.target instanceof HTMLInputElement)) {
@@ -419,10 +445,6 @@ export function Canvas() {
       if (e.code === 'KeyW') s.setTool('wall')
       if (e.code === 'KeyD') s.setTool('door')
       if (e.code === 'KeyS') s.setTool('window')
-      if (e.code === 'KeyF') {
-        s.fit()
-        s.fitModel()
-      }
     }
     const onKeyUp = (e: KeyboardEvent) => e.code === 'Space' && setSpace(false)
     const onBlur = () => setSpace(false)
@@ -466,29 +488,29 @@ export function Canvas() {
             key={o.id}
             o={o}
             shape={shapes.get(o.wallId)!}
-            state={`${stateOf('opening', o.id)} ${openingIssue(plan, o) ? 'invalid' : ''}`}
+            state={`${stateOf('opening', o.id)} ${editing && openingIssue(plan, o) ? 'invalid' : ''}`}
           />
         ))}
-        <g className={editing ? undefined : 'faded'}>
+        <g className={arranging ? undefined : 'faded'}>
           {plan.furniture
             .toSorted((a, b) => a.z + a.h - (b.z + b.h))
             .map((f) => (
               <FurnitureSymbol
                 key={f.id}
                 f={f}
-                state={`${stateOf('furniture', f.id)} ${furnitureIssues(plan, holes).has(f.id) ? 'invalid' : ''}`}
+                state={`${stateOf('furniture', f.id)} ${editing && furnitureIssues(plan, holes).has(f.id) ? 'invalid' : ''}`}
               />
             ))}
         </g>
       </>
     )
-  }, [plan, below, holes, rooms, shapes, selection, hover, editing])
+  }, [plan, below, holes, rooms, shapes, selection, hover, arranging, editing])
 
   const patternOpacity = Math.round(clamp((view.k - 0.035) / 0.045, 0, 1) * 10) / 10
   const patterns = useMemo(() => <FloorPatterns prefix="floor" opacity={patternOpacity} />, [patternOpacity])
 
   const px = (p: Vec) => toScreen(p, view)
-  const cursor = space || panning ? (panning ? 'grabbing' : 'grab') : !editing || placing ? 'crosshair' : hover && hover.type !== 'room' ? 'move' : 'default'
+  const cursor = space || panning || !editing ? (panning ? 'grabbing' : 'grab') : !arranging || placing ? 'crosshair' : hover && hover.type !== 'room' ? 'move' : 'default'
   const activeOpening = ghost ?? (selection?.type === 'opening' ? plan.openings.find((o) => o.id === selection.id) : null)
   const selectedWall = selection?.type === 'wall' ? shapes.get(selection.id) : null
   const activePoint = [selection, hover].find((s) => s?.type === 'point')?.id
@@ -574,7 +596,7 @@ export function Canvas() {
           )}
         </div>
       )}
-      <Hint typing={!!typed} ghostIssue={ghost ? openingIssue(plan, ghost) : null} />
+      <Hint touched={touched} typing={!!typed} ghostIssue={ghost ? openingIssue(plan, ghost) : null} />
       <div className="zoom" data-width={viewport.w}>
         <button onClick={() => useStore.getState().zoomBy(1 / 1.25)} aria-label="Thu nhỏ">−</button>
         <button onClick={() => useStore.getState().fit()} title="Vừa khung nhìn (F)">Vừa khung</button>
@@ -678,14 +700,15 @@ function OpeningGaps({ o, shape, px }: { o: Opening; shape: WallShape; px: (p: V
   )
 }
 
-function Hint({ typing, ghostIssue }: { typing: boolean; ghostIssue: string | null }) {
+function Hint({ touched, typing, ghostIssue }: { touched: boolean; typing: boolean; ghostIssue: string | null }) {
   const tool = useStore((s) => s.tool)
   const drawing = useStore((s) => s.chain.length > 0)
   const selection = useStore((s) => s.selection)
   const hasWalls = useStore((s) => planOf(s.project).walls.length > 0)
   const placing = useStore((s) => !!s.placing)
   let text = ''
-  if (typing) text = 'Enter để đặt tường, Esc để xóa số vừa gõ'
+  if (touched) text = 'Đang xem nên bản vẽ được khóa. Bấm Chỉnh sửa hoặc phím E để sửa'
+  else if (typing) text = 'Enter để đặt tường, Esc để xóa số vừa gõ'
   else if (placing) text = 'Bấm để đặt, R để xoay. Giữ Shift để đặt thêm một món nữa, Esc để thôi'
   else if (drawing) text = 'Gõ chiều dài (3600 hoặc 3.6m) rồi Enter. Giữ Shift để khóa ngang dọc, Alt để tắt bắt dính, Esc để dừng'
   else if (tool === 'wall') text = hasWalls ? 'Bấm để bắt đầu một bức tường, có thể nối từ tường sẵn có' : ''

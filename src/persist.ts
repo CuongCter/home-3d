@@ -115,7 +115,8 @@ export async function loadProject() {
   if (data === undefined) return useStore.setState({ dialog: 'start' })
   try {
     const project = parseProject(data)
-    useStore.setState({ project, tool: isEmptyProject(project) ? 'wall' : 'select' })
+    const empty = isEmptyProject(project)
+    useStore.setState({ project, editing: empty, tool: empty ? 'wall' : 'select' })
   } catch {
     await set(BACKUP_KEY, data).catch(() => {})
     useStore.setState({

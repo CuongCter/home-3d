@@ -12,6 +12,7 @@ const PLAY_MS = 12_000
 export function SunPanel() {
   const { day, minutes } = useStore((s) => s.sun)
   const site = useStore((s) => s.project.site) ?? DEFAULT_SITE
+  const editing = useStore((s) => s.editing)
   const [playing, setPlaying] = useState(false)
   const number = dayNumber(day)
   const { rise, set } = sunTimes(site.city, number)
@@ -67,10 +68,10 @@ export function SunPanel() {
           <option value="today">Hôm nay</option>
           {DAYS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
-        <select aria-label="Nơi ở" value={site.city} onChange={(e) => useStore.getState().setSite({ city: e.target.value as CityId })}>
+        <select aria-label="Nơi ở" value={site.city} disabled={!editing} title={editing ? undefined : 'Bấm Chỉnh sửa để đổi nơi ở'} onChange={(e) => useStore.getState().setSite({ city: e.target.value as CityId })}>
           {CITIES.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <NorthDial north={site.north} />
+        <NorthDial north={site.north} locked={!editing} />
       </div>
       <p>
         Cạnh dưới bản vẽ nhìn về hướng <strong>{facingName(site.north, { x: 0, y: 1 })}</strong>.{' '}
@@ -83,7 +84,7 @@ export function SunPanel() {
 }
 
 /** Vòng xoay chỉnh hướng bắc; chỉ ghi vào lịch sử một lần khi thả tay. */
-function NorthDial({ north }: { north: number }) {
+function NorthDial({ north, locked }: { north: number; locked: boolean }) {
   const [turning, setTurning] = useState<number | null>(null)
   const ref = useRef<SVGSVGElement>(null)
   const shown = turning ?? north
@@ -97,6 +98,7 @@ function NorthDial({ north }: { north: number }) {
     <svg
       ref={ref}
       className="dial"
+      aria-disabled={locked}
       viewBox="-32 -32 64 64"
       role="slider"
       tabIndex={0}
@@ -106,6 +108,7 @@ function NorthDial({ north }: { north: number }) {
       aria-valuenow={Math.round(shown)}
       aria-valuetext={`${Math.round(shown)}°, cạnh dưới nhìn về hướng ${facingName(shown, { x: 0, y: 1 })}`}
       onPointerDown={(e) => {
+        if (locked) return
         e.currentTarget.setPointerCapture(e.pointerId)
         setTurning(angleAt(e))
       }}
@@ -117,13 +120,13 @@ function NorthDial({ north }: { north: number }) {
       onPointerCancel={() => setTurning(null)}
       onKeyDown={(e) => {
         const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key]
-        if (!by) return
+        if (!by || locked) return
         e.preventDefault()
         e.stopPropagation()
         save(north + by)
       }}
     >
-      <title>Kéo để xoay hướng bắc</title>
+      <title>{locked ? 'Bấm Chỉnh sửa để đổi hướng nhà' : 'Kéo để xoay hướng bắc'}</title>
       <circle r={30} fill="#fff" stroke="#cfdad7" />
       <NorthNeedle north={shown} />
     </svg>

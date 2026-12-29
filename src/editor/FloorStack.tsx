@@ -4,14 +4,17 @@ import { useStore } from '../store'
 export function FloorStack() {
   const floors = useStore((s) => s.project.floors)
   const active = useStore((s) => Math.min(s.floor, s.project.floors.length - 1))
+  const editing = useStore((s) => s.editing)
   const { setFloor, addFloor } = useStore.getState()
   const name = floors[active].name
   const hasWalls = floors[active].walls.length > 0
   return (
     <div className="floors" role="group" aria-label="Các tầng">
-      <button className="add-floor" popoverTarget="floor-menu" disabled={!hasWalls} title="Thêm một tầng ở trên cùng">
-        Thêm tầng
-      </button>
+      {editing && (
+        <button className="add-floor" popoverTarget="floor-menu" disabled={!hasWalls} title="Thêm một tầng ở trên cùng">
+          Thêm tầng
+        </button>
+      )}
       <div id="floor-menu" popover="auto" className="menu floor-menu" onClick={(e) => e.currentTarget.hidePopover()}>
         <button onClick={() => addFloor('shell')}>Chép tường bao của {name}</button>
         <button onClick={() => addFloor('all')}>Chép cả {name}</button>

@@ -4,6 +4,7 @@ import { DEFAULT_PAINT, PAINTS } from '../model/paints'
 import { DEFAULT_ROOF, DEFAULT_TRIM, isPitched, roofShape, ROOF_COLORS, TRIMS } from '../model/roof'
 import { isOutdoors, sideRooms } from '../model/solids'
 import { formatArea, formatMm } from '../model/format'
+import type { Room } from '../model/rooms'
 import { deleteOpening, deleteWall, derive, openingIssue, setWallLength, updateLabel, updateOpening, updateWall } from '../model/plan'
 import { stairLayout } from '../model/stairs'
 import { clearHeight, missingStairs, setClearHeight } from '../model/storeys'
@@ -48,12 +49,14 @@ const THICKNESS = [
 ]
 
 export function Inspector() {
+  const editing = useStore((s) => s.editing)
   const tool = useStore((s) => s.tool)
   const selection = useStore((s) => s.selection)
   const plan = usePlan()
 
   let body: React.ReactNode = null
-  if (selection?.type === 'wall') {
+  if (!editing) body = selection?.type === 'room' ? <RoomFacts id={selection.id} /> : <ViewingPanel />
+  else if (selection?.type === 'wall') {
     const wall = plan.walls.find((w) => w.id === selection.id)
     body = wall && <WallPanel key={wall.id} wall={wall} />
   } else if (selection?.type === 'opening') {
@@ -75,11 +78,43 @@ export function Inspector() {
       </svg>
       {body}
       {!selection && tool !== 'furnish' && <FirstSteps />}
-      {!selection && tool === 'select' && <FloorPanel />}
-      {!selection && tool === 'select' && <ExteriorPanel />}
+      {editing && !selection && tool === 'select' && <FloorPanel />}
+      {editing && !selection && tool === 'select' && <ExteriorPanel />}
       {tool === 'furnish' ? <Library /> : <RoomList />}
       <IssueList />
     </aside>
+  )
+}
+
+/** Ở chế độ xem: nói rõ vì sao bấm vào đồ đạc không có gì xảy ra, và cách để sửa. */
+function ViewingPanel() {
+  return (
+    <section>
+      <h2>Đang xem</h2>
+      <p>Tường, cửa và đồ đạc được khóa lại, bạn cứ thoải mái kéo và xoay để ngắm nhà.</p>
+      <button className="button primary" onClick={() => useStore.getState().setEditing(true)}>Chỉnh sửa</button>
+    </section>
+  )
+}
+
+/** Thông tin một phòng, chỉ để đọc. */
+function RoomFacts({ id }: { id: string }) {
+  const room = derive(usePlan()).rooms.find((r) => r.label.id === id)
+  if (!room) return null
+  return (
+    <section>
+      <h2>{room.label.name}</h2>
+      <RoomSize room={room} />
+    </section>
+  )
+}
+
+function RoomSize({ room }: { room: Room }) {
+  return (
+    <dl>
+      <div><dt>Diện tích thông thủy</dt><dd>{formatArea(room.area)}</dd></div>
+      {room.size && <div><dt>Lọt lòng</dt><dd>{formatMm(room.size[0])} × {formatMm(room.size[1])}</dd></div>}
+    </dl>
   )
 }
 
@@ -354,7 +389,13 @@ function IssueList() {
         ))}
         {plan.furniture.filter((f) => issues.has(f.id)).map((f) => (
           <li key={f.id}>
-            <button onClick={() => useStore.getState().select({ type: 'furniture', id: f.id })}>
+            <button
+              onClick={() => {
+                const s = useStore.getState()
+                if (!s.editing) s.setEditing(true)
+                s.select({ type: 'furniture', id: f.id })
+              }}
+            >
               <strong>{catalogItem(f.type).name}</strong> {ISSUE_TEXT[issues.get(f.id)!].toLowerCase()}
             </button>
           </li>
@@ -411,10 +452,7 @@ function RoomPanel({ id }: { id: string }) {
         options={PAINTS.map((p) => ({ value: p.color, label: p.name, color: p.color }))}
         onChange={(paint) => commit(updateLabel(plan, id, { paint }))}
       />
-      <dl>
-        <div><dt>Diện tích thông thủy</dt><dd>{formatArea(room.area)}</dd></div>
-        {room.size && <div><dt>Lọt lòng</dt><dd>{formatMm(room.size[0])} × {formatMm(room.size[1])}</dd></div>}
-      </dl>
+      <RoomSize room={room} />
     </section>
   )
 }
@@ -436,8 +474,11 @@ function RoomList() {
                 <button
                   aria-pressed={selection?.type === 'room' && selection.id === r.label.id}
                   onClick={() => {
-                    useStore.getState().setTool('select')
-                    useStore.getState().select({ type: 'room', id: r.label.id })
+                    const s = useStore.getState()
+                    const shown = s.selection?.type === 'room' && s.selection.id === r.label.id
+                    s.setTool('select')
+                    // Đang xem thì bấm lần nữa để thôi tô sáng phòng.
+                    s.select(shown && !s.editing ? null : { type: 'room', id: r.label.id })
                   }}
                 >
                   <FloorSwatch id={floorOf(r.label)} />

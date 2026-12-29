@@ -29,10 +29,12 @@ const VIEWS: { id: ViewMode; label: string }[] = [
   { id: 'model', label: '3D' },
 ]
 
+const LOCKED = 'Bấm Chỉnh sửa trước'
+
 const SAVE_TEXT = { saved: 'Đã lưu trên máy này', saving: 'Đang lưu', failed: 'Chưa lưu được' }
 
 export function App() {
-  const { project, past, future, tool, saveState, notice, viewMode, setTool, undo, redo, rename, dialog } = useStore()
+  const { project, past, future, tool, saveState, notice, viewMode, editing, setTool, setEditing, undo, redo, rename, dialog } = useStore()
   const empty = isEmptyProject(project)
   useEffect(() => {
     // Tải sẵn lúc máy rảnh để lần đầu mở 3D không phải chờ.
@@ -53,7 +55,7 @@ export function App() {
       }}
     >
       <header>
-        <TextField label="Tên bản vẽ" hideLabel value={project.name} onChange={rename} />
+        <TextField label="Tên bản vẽ" hideLabel value={project.name} readOnly={!editing} onChange={rename} />
         <span className={`save ${saveState}`} role="status">{SAVE_TEXT[saveState]}</span>
         <div className="segments" role="group" aria-label="Chế độ xem">
           {VIEWS.map((v) => (
@@ -63,8 +65,8 @@ export function App() {
           ))}
         </div>
         <div className="actions">
-          <button className="button" onClick={undo} disabled={!past.length} title="Ctrl+Z">Hoàn tác</button>
-          <button className="button" onClick={redo} disabled={!future.length} title="Ctrl+Shift+Z">Làm lại</button>
+          <button className="button" onClick={undo} disabled={!editing || !past.length} title={editing ? 'Ctrl+Z' : LOCKED}>Hoàn tác</button>
+          <button className="button" onClick={redo} disabled={!editing || !future.length} title={editing ? 'Ctrl+Shift+Z' : LOCKED}>Làm lại</button>
           <button className="button" popoverTarget="file-menu">Tệp</button>
           <div id="file-menu" popover="auto" className="menu" onClick={(e) => e.currentTarget.hidePopover()}>
             <button onClick={() => useStore.setState({ dialog: 'start' })}>Bản vẽ mới</button>
@@ -79,7 +81,17 @@ export function App() {
         </div>
       </header>
       <nav aria-label="Công cụ">
-        {TOOLS.map((t) => (
+        {/* Bản vẽ còn trống thì chưa có gì để xem. */}
+        <button
+          className="mode"
+          disabled={editing && empty}
+          title={editing ? 'Khóa bản vẽ lại và chỉ xem (E)' : 'Dời đồ, sửa tường, cửa và màu sắc (E)'}
+          onClick={() => setEditing(!editing)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden><path d={editing ? 'M4 12.5l5.5 5.5L20 6.5' : 'M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4'} /></svg>
+          {editing ? 'Xong' : 'Chỉnh sửa'}
+        </button>
+        {editing && TOOLS.map((t) => (
           <button key={t.id} aria-pressed={tool === t.id} title={`${t.label} (${t.key})`} onClick={() => setTool(t.id)}>
             <svg viewBox="0 0 24 24" aria-hidden><path d={t.icon} /></svg>
             {t.label}

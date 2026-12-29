@@ -49,6 +49,7 @@ export function House() {
   const wallMode = useStore((s) => s.wallMode)
   const shown = useStore((s) => s.floorsShown)
   const walking = useStore((s) => s.walking)
+  const editing = useStore((s) => s.editing)
   const sun = useStore((s) => s.sun)
   const { gl, invalidate } = useThree()
   const heights = useMemo(() => elevations(project), [project])
@@ -86,7 +87,7 @@ export function House() {
               above={floors[i + 1]}
               mode={mode}
               shadowOnly={hidden}
-              interactive={!walking && !hidden && (all || i === active)}
+              interactive={editing && !walking && !hidden && (all || i === active)}
               roof={closed ? 'solid' : sun.on ? 'shadow' : 'none'}
               // Đồ đạc ở tầng đã bị sàn tầng trên che kín thì khỏi vẽ, trừ cầu thang và đồ ngoài sân.
               furnished={all || i === active}
