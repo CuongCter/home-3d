@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatArea, formatLength, parseLength } from './format'
 import { CATALOG, catalogItem } from './catalog'
 import {
-  addFurniture, corners, createFurniture, duplicateFurniture, furnitureIssues, resizeFurniture, snapFurniture, updateFurniture,
+  addFurniture, corners, createFurniture, duplicateFurniture, furnitureIssues, resizeFurniture, snapFurniture, updateFurniture, stairVoids,
 } from './furniture'
 import {
   addOpening, addWall, deleteWall, derive, movePoints, normalize, openingIssue, rigidPoints, setWallLength, updateLabel,
@@ -12,6 +12,7 @@ import { snapPoint } from './snap'
 import { planBounds } from '../editor/PlanShapes'
 import { layoutSheet, PX, TITLE_HEIGHT } from '../export/layout'
 import { parseProject } from '../persist'
+import { roomContains } from './rooms'
 import { outwardNormal, sideRooms, wallPrisms, type Prism } from './solids'
 import { emptyPlan, type Opening, type Plan, type Vec } from './types'
 import { dist, signedArea } from './vec'
@@ -316,14 +317,15 @@ describe('đọc và ghi kích thước', () => {
 })
 
 describe.each(TEMPLATES)('mẫu $name', ({ build }) => {
-  const plan = build().floors[0]
+  const project = build()
+  describe.each(project.floors.map((plan, i) => ({ name: plan.name, plan, i })))('$name', ({ plan, i }) => {
   const { rooms, shapes } = derive(plan)
 
   it('phòng nào cũng có tên, cửa và nội thất đều đặt được', () => {
     expect(rooms.map((r) => r.label.name).filter((n) => /^Phòng \d+$/.test(n) && !plan.labels.some((l) => l.name === n))).toEqual([])
     expect(new Set(rooms.map((r) => r.label.name)).size).toBe(rooms.length)
     expect(plan.openings.map((o) => openingIssue(plan, o)).filter(Boolean)).toEqual([])
-    const issues = furnitureIssues(plan)
+    const issues = furnitureIssues(plan, stairVoids(project.floors[i - 1]))
     expect(plan.furniture.filter((f) => issues.has(f.id)).map((f) => `${f.type} ${f.x},${f.y}: ${issues.get(f.id)}`)).toEqual([])
   })
 
@@ -334,10 +336,14 @@ describe.each(TEMPLATES)('mẫu $name', ({ build }) => {
         const { left, right } = sideRooms(shapes.get(o.wallId)!, rooms)
         return [left?.label.name ?? 'ngoài', right?.label.name ?? 'ngoài']
       })
-    const seen = new Set(['ngoài'])
+    // Từ tầng hai trở lên thì đi vào bằng cầu thang.
+    const holes = stairVoids(project.floors[i - 1])
+    const landing = rooms.filter((r) => holes.some((h) => h.some((p) => roomContains(r, p)))).map((r) => r.label.name)
+    const seen = new Set(i ? landing : ['ngoài'])
     for (let n = 0; n < rooms.length; n++)
       for (const [p, q] of links) if (seen.has(p) || seen.has(q)) seen.add(p).add(q)
     expect(rooms.map((r) => r.label.name).filter((n) => !seen.has(n))).toEqual([])
+  })
   })
 })
 

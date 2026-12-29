@@ -4,7 +4,8 @@ import { normalize } from './model/plan'
 import { FLOORS, ROOM_KINDS } from './editor/floors'
 import { fitStairs, isEmptyProject } from './model/storeys'
 import { CITIES } from './model/sun'
-import type { CostSettings, Plan, Project, Site } from './model/types'
+import type { CostSettings, Opening, Plan, Project, Roof, Site } from './model/types'
+import { clamp } from './model/vec'
 import { useStore } from './store'
 
 const KEY = 'home-3d/project'
@@ -53,6 +54,19 @@ function readCost(x: CostSettings | undefined): CostSettings | undefined {
   return { scope: x.scope, level: x.level, prices: Object.fromEntries(prices) }
 }
 
+/** Kiểu kính lạ thì quay về kính trơn, cửa vẫn dùng được. */
+function readLook({ pattern, shutters, ...o }: Opening): Opening {
+  return {
+    ...o,
+    ...(pattern && ['grid', 'shoji', 'louver'].includes(pattern) ? { pattern } : {}),
+    ...(shutters === true ? { shutters } : {}),
+  }
+}
+function readRoof(x: Roof | undefined): Roof | undefined {
+  if (!x || !['flat', 'gable', 'hip', 'japanese'].includes(x.kind) || !isNumber(x.pitch) || !isNumber(x.eave) || !isText(x.color) || !isColor(x.color)) return undefined
+  return { kind: x.kind, pitch: clamp(x.pitch, 10, 60), eave: clamp(x.eave, 0, 2000), color: x.color }
+}
+
 export function parseProject(data: unknown): Project {
   const p = data as Project
   if (p?.version !== 1 || !isText(p.id) || !isText(p.name) || !Array.isArray(p.floors) || !p.floors.length) throw new Error('Sai định dạng')
@@ -61,6 +75,8 @@ export function parseProject(data: unknown): Project {
     ...p,
     site: readSite(p.site),
     cost: readCost(p.cost),
+    roof: readRoof(p.roof),
+    trim: isColor(p.trim) ? p.trim : undefined,
     floors: p.floors.map((floor) => {
       const plan: Plan = {
         ...floor,
@@ -68,8 +84,10 @@ export function parseProject(data: unknown): Project {
         labels: floor.labels.map((l) => ({
           ...l,
           kind: Object.hasOwn(ROOM_KINDS, l.kind) ? l.kind : 'other',
+          roofed: l.roofed === true || undefined,
           floor: l.floor && Object.hasOwn(FLOORS, l.floor) ? l.floor : undefined,
         })),
+        openings: floor.openings.map(readLook),
         // Bản lưu từ trước khi có nội thất thì chưa có danh sách này.
         furniture: (floor.furniture ?? []).filter((f) => isKnownType(f.type)),
       }

@@ -6,8 +6,9 @@ import {
 import { deleteOpening, deleteWall, derive, normalize } from './model/plan'
 import type { Group } from './model/catalog'
 import { elevations, fitStairs, isEmptyProject, newFloor, type CopyMode } from './model/storeys'
+import { DEFAULT_ROOF } from './model/roof'
 import { DEFAULT_SITE, type DayId } from './model/sun'
-import { emptyProject, newId, type DoorStyle, type Furniture, type Id, type Plan, type Project, type Site, type Vec } from './model/types'
+import { emptyProject, newId, type DoorStyle, type Furniture, type Id, type Plan, type Project, type Roof, type Site, type Vec } from './model/types'
 
 export type Tool = 'select' | 'wall' | 'door' | 'window' | 'furnish'
 export type Selection = { type: 'wall' | 'opening' | 'point' | 'room' | 'furniture'; id: Id } | null
@@ -83,6 +84,8 @@ interface State {
   /** Sơn mặt ngoài là của cả căn nhà nên áp cho mọi tầng. */
   setFacade: (color: string) => void
   setCost: (cost: Project['cost']) => void
+  setRoof: (patch: Partial<Roof>) => void
+  setTrim: (color: string) => void
   setFloor: (index: number) => void
   addFloor: (mode: CopyMode) => void
   deleteFloor: (index: number) => void
@@ -197,6 +200,14 @@ export const useStore = create<State>()((set, get) => {
       record({ ...project, floors: project.floors.map((f) => ({ ...f, facade })) })
     },
     setCost: (cost) => record({ ...get().project, cost }),
+    setRoof: (patch) => {
+      const { project } = get()
+      const roof = { ...DEFAULT_ROOF, ...project.roof, ...patch }
+      record({ ...project, roof })
+      // Đang nhìn xuống các phòng thì mái bị bỏ đi, nên hiện đủ cả nhà để thấy ngay mái vừa chọn.
+      if (roof.kind !== 'flat') set({ wallMode: 'full', floorsShown: 'all' })
+    },
+    setTrim: (trim) => record({ ...get().project, trim }),
 
     setFloor: (index) => {
       const { floor, project, base, placing } = get()

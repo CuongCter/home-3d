@@ -6,8 +6,10 @@ import { floorOf } from '../editor/floors'
 import { stairVoids } from '../model/furniture'
 import { derive } from '../model/plan'
 import type { Room } from '../model/rooms'
-import { isOutdoors, outwardNormal, sideRooms, wallPrisms } from '../model/solids'
+import { isPitched, sheltered } from '../model/roof'
+import { isOutdoors, junctionFills, outwardNormal, sideRooms, wallPrisms } from '../model/solids'
 import { clearHeight, elevations, SLAB } from '../model/storeys'
+import type { Prism } from '../model/solids'
 import type { Opening, Plan, Vec } from '../model/types'
 import { left, lerp } from '../model/vec'
 import type { WallShape } from '../model/walls'
@@ -16,12 +18,14 @@ import { FurnitureLayer, Placement } from './FurnitureModel'
 import { convexPieces, floorGeometry, M, prismGeometry, useGeometry } from './geometry'
 import { materials, paintMaterial, useFloorMaterials } from './materials'
 import { OpeningModel } from './OpeningModel'
+import { RoofModel } from './RoofModel'
 
 const CUT_HEIGHT = 1200
 /** Phần chân tường còn lại khi tường được ẩn, đủ để thấy tường nằm ở đâu. */
 const STUB_HEIGHT = 120
 
 const NONE: Opening[] = []
+const NO_PRISMS: Prism[] = []
 const noRaycast = () => null
 
 /** Bấm chứ không phải kéo để xoay thì mới chọn. Bấm vào tầng khác thì chuyển sang tầng đó. */
@@ -49,16 +53,18 @@ export function House() {
   const { gl, invalidate } = useThree()
   const heights = useMemo(() => elevations(project), [project])
 
-  const { floors, site } = project
+  const { floors, site, roof, trim } = project
   // Bóng đổ chỉ phụ thuộc căn nhà và mặt trời, không phụ thuộc góc nhìn, nên chỉ tính lại khi chúng đổi.
   useEffect(() => {
     gl.shadowMap.autoUpdate = false
     gl.shadowMap.needsUpdate = true
     invalidate()
-  }, [gl, invalidate, floors, site, wallMode, shown, active, walking, sun])
+  }, [gl, invalidate, floors, site, roof, trim, wallMode, shown, active, walking, sun])
 
   const all = shown === 'all' || walking
   const top = all ? floors.length - 1 : active
+  // Nhà một tầng mái bằng thì để hở cho dễ nhìn; có mái dốc thì mái là một phần của căn nhà.
+  const roofable = floors.length > 1 || isPitched(project)
   return (
     <>
       {floors.map((plan, i) => {
@@ -70,7 +76,7 @@ export function House() {
           : wallMode === 'cut' ? (i === top ? 'cut' : 'full')
           : wallMode === 'auto' && !all && i < active ? 'full'
           : wallMode
-        const closed = walking || (mode === 'full' && floors.length > 1 && (all || i < top))
+        const closed = walking || (mode === 'full' && roofable && (all || i < top || floors.length === 1))
         return (
           <group key={plan.id} position-y={heights[i] * M}>
             <FloorModel
@@ -82,7 +88,7 @@ export function House() {
               shadowOnly={hidden}
               interactive={!walking && !hidden && (all || i === active)}
               roof={closed ? 'solid' : sun.on ? 'shadow' : 'none'}
-              // Đồ đạc ở tầng đã bị sàn tầng trên che kín thì khỏi vẽ, trừ cầu thang.
+              // Đồ đạc ở tầng đã bị sàn tầng trên che kín thì khỏi vẽ, trừ cầu thang và đồ ngoài sân.
               furnished={all || i === active}
             />
           </group>
@@ -110,6 +116,7 @@ const FloorModel = memo(function FloorModel({ plan, index, below, above, mode, s
   const { shapes, rooms } = derive(plan)
   const floors = useFloorMaterials()
   const voids = stairVoids(below)
+  const fills = junctionFills(plan, shapes)
 
   const openings = useMemo(() => {
     const byWall = new Map<string, Opening[]>()
@@ -154,6 +161,7 @@ const FloorModel = memo(function FloorModel({ plan, index, below, above, mode, s
           key={shape.wall.id}
           shape={shape}
           openings={openings.get(shape.wall.id) ?? NONE}
+          fills={fills.get(shape.wall.id) ?? NO_PRISMS}
           rooms={rooms}
           facade={plan.facade}
           mode={mode}
@@ -163,7 +171,12 @@ const FloorModel = memo(function FloorModel({ plan, index, below, above, mode, s
           selectedOpening={selection?.type === 'opening' ? selection.id : null}
         />
       ))}
-      {roof !== 'none' && <Ceiling plan={plan} above={above} visible={roof === 'solid' && !shadowOnly} />}
+      {roof !== 'none' && (
+        <>
+          <Ceiling plan={plan} above={above} visible={roof === 'solid' && !shadowOnly} />
+          <RoofModel plan={plan} above={above} visible={roof === 'solid' && !shadowOnly} />
+        </>
+      )}
       {!shadowOnly && (
         <FurnitureLayer plan={plan} index={index} voids={voids} mode={mode} interactive={interactive} stairsOnly={!furnished} />
       )}
@@ -181,17 +194,14 @@ function Ceiling({ plan, above, visible }: { plan: Plan; above?: Plan; visible: 
       ? [...upper.rooms.flatMap((r) => convexPieces(r.outline, r.holes)), ...[...upper.shapes.values()].flatMap((s) => convexPieces(s.outline))]
       : []
     const z0 = clearHeight(plan)
-    const inside = lower.rooms.filter((r) => !isOutdoors(r))
-    const walls = [...lower.shapes.values()].filter((s) => {
-      const sides = sideRooms(s, lower.rooms)
-      return s.wall.height === z0 && !(isOutdoors(sides.left) && isOutdoors(sides.right))
-    })
+    const { rooms: inside, walls } = sheltered(plan)
     const pieces = [
       ...inside.flatMap((r) => convexPieces(r.outline, r.holes, upper ? [...cuts, ...holes] : cuts)),
       ...walls.flatMap((s) => convexPieces(s.outline, [], cuts)),
+      ...[...junctionFills(plan, lower.shapes).values()].flat().flatMap((p) => convexPieces(p.poly, [], cuts)),
     ]
     return prismGeometry(pieces.map((poly) => ({ poly, z0, z1: z0 + SLAB })), z0 + SLAB)
-  }, [lower, upper, holes])
+  }, [lower, upper, holes, plan.labels])
   // Thứ tự theo WALL_FACES: mặt dưới và cạnh, rồi mặt trên.
   return <mesh geometry={geometry} material={visible ? [materials.ceiling, materials.slab] : materials.hidden} castShadow receiveShadow raycast={noRaycast} />
 }
@@ -221,9 +231,11 @@ function Floor({ room, voids, material, selected, onPick }: {
   )
 }
 
-const WallModel = memo(function WallModel({ shape, openings, rooms, facade, mode, shadowOnly, onPick, selected, selectedOpening }: {
+const WallModel = memo(function WallModel({ shape, openings, fills, rooms, facade, mode, shadowOnly, onPick, selected, selectedOpening }: {
   shape: WallShape
   openings: Opening[]
+  /** Những mẩu tường nằm trên đầu lan can nối vào tường này. */
+  fills: Prism[]
   rooms: Room[]
   facade?: string
   mode: WallMode
@@ -240,10 +252,14 @@ const WallModel = memo(function WallModel({ shape, openings, rooms, facade, mode
   const shades = useStore((s) => s.sun.on) && top < shape.wall.height
   // Kéo một cửa thì mọi tường đều nhận mảng cửa mới, nên so theo nội dung.
   const key = openings.map((o) => [o.offset, o.width, o.sill, o.height].join()).join(';')
-  const full = useGeometry(() => prismGeometry(wallPrisms(shape, openings, top), top, left(shape.dir)), [shape, key, top])
+  const prisms = (cut: number) => [
+    ...wallPrisms(shape, openings, cut),
+    ...fills.filter((p) => p.z0 < cut).map((p) => ({ ...p, z1: Math.min(p.z1, cut) })),
+  ]
+  const full = useGeometry(() => prismGeometry(prisms(top), top, left(shape.dir)), [shape, key, fills, top])
   const shade = useGeometry(
-    () => prismGeometry(shades ? wallPrisms(shape, openings).filter((p) => p.z1 > top).map((p) => ({ ...p, z0: Math.max(p.z0, top) })) : [], -1),
-    [shape, key, top, shades],
+    () => prismGeometry(shades ? prisms(Infinity).filter((p) => p.z1 > top).map((p) => ({ ...p, z0: Math.max(p.z0, top) })) : [], -1),
+    [shape, key, fills, top, shades],
   )
   const stub = useGeometry(() => prismGeometry(wallPrisms(shape, openings, stubTop), stubTop, left(shape.dir)), [shape, key, stubTop])
 
@@ -258,6 +274,7 @@ const WallModel = memo(function WallModel({ shape, openings, rooms, facade, mode
   const hidden = useRef(false)
 
   const sides = useMemo(() => sideRooms(shape, rooms), [shape, rooms])
+  const outside = isOutdoors(sides.left) === isOutdoors(sides.right) ? 0 : isOutdoors(sides.left) ? 1 : -1
   const paint = (room: Room | null) => paintMaterial(room?.label.paint ?? (isOutdoors(room) ? facade : undefined))
   // Thứ tự theo WALL_FACES: má cửa, mặt trên, mặt trái, mặt phải.
   const skin = selected
@@ -289,7 +306,7 @@ const WallModel = memo(function WallModel({ shape, openings, rooms, facade, mode
       <group ref={parts}>
         {openings.map((o) => (
           <group key={o.id} onClick={onPick === null ? undefined : (e) => !hidden.current && pick(e, onPick, { type: 'opening', id: o.id })}>
-            <OpeningModel o={o} shape={shape} top={top} selected={selectedOpening === o.id} />
+            <OpeningModel o={o} shape={shape} top={top} outside={outside} selected={selectedOpening === o.id} />
           </group>
         ))}
       </group>

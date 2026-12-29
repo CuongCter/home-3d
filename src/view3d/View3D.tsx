@@ -4,7 +4,8 @@ import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { MathUtils, Vector3, type DirectionalLight, type PerspectiveCamera } from 'three'
 import { registerCapture } from '../export/modelCapture'
 import { canvasToPng } from '../export/rasterize'
-import { clearHeight, elevations, isEmptyProject, storeyHeight } from '../model/storeys'
+import { clearHeight, elevations, isEmptyProject } from '../model/storeys'
+import { houseTop, isPitched, roofShape } from '../model/roof'
 import { dayNumber, DEFAULT_SITE, planDirection, sunPosition } from '../model/sun'
 import type { Plan } from '../model/types'
 import { usePlan, useStore, type FloorsShown, type WallMode } from '../store'
@@ -18,7 +19,7 @@ import { startWalk, stopWalk, WalkPad, WalkRig } from './Walk'
 const WALL_MODES: { id: WallMode; label: string; title: string }[] = [
   { id: 'auto', label: 'Tự ẩn tường', title: 'Ẩn những tường ngoài đang che khuất bên trong' },
   { id: 'cut', label: 'Cắt ngang', title: 'Cắt mọi bức tường ở độ cao 1,2 m' },
-  { id: 'full', label: 'Đủ cao', title: 'Giữ nguyên mọi bức tường' },
+  { id: 'full', label: 'Đủ cao', title: 'Giữ nguyên mọi bức tường và mái dốc' },
 ]
 
 const FLOORS_SHOWN: { id: FloorsShown; label: string; title: string }[] = [
@@ -135,23 +136,34 @@ export default function View3D() {
   )
 }
 
-const VIEW_DIRECTION = new Vector3(0.5, 0.95, 0.8).normalize()
+/** Nhìn từ trên xuống để thấy các phòng; khi nhà đã kín mái thì hạ thấp để thấy mặt tiền. */
+const FROM_ABOVE = new Vector3(0.5, 0.95, 0.8).normalize()
+const FROM_STREET = new Vector3(0.52, 0.5, 1).normalize()
 
 /** Lùi máy quay ra vừa đủ để cả khối nhà nằm gọn trong khung, dù khung rộng hay hẹp. */
 function frameHouse(camera: PerspectiveCamera, target: Vector3, aspect: number) {
-  const { project, floor, floorsShown } = useStore.getState()
+  const { project, floor, floorsShown, wallMode } = useStore.getState()
   const heights = elevations(project)
   const last = floorsShown === 'all' ? project.floors.length - 1 : Math.min(floor, project.floors.length - 1)
   const corners = project.floors.slice(0, last + 1).flatMap((f, i) =>
     Object.values(f.points).flatMap((p) => [heights[i], heights[i] + clearHeight(f)].map((h) => new Vector3(p.x * M, h * M, p.y * M))),
   )
+  // Mái dốc chỉ hiện khi xem đủ cao; khi đó cả nóc và diềm mái đều phải nằm trong khung.
+  if (wallMode === 'full' && isPitched(project))
+    project.floors.slice(0, last + 1).forEach((f, i) => {
+      if (floorsShown !== 'all' && i === last && last > 0) return
+      for (const face of roofShape(f, project.floors[i + 1], project.roof).faces)
+        for (const p of face.poly) corners.push(new Vector3(p.x * M, (heights[i] + face.at + face.gx * p.x + face.gy * p.y) * M, p.y * M))
+    })
   const { x, z } = extent(project.floors)
   const tallest = Math.max(...corners.map((c) => c.y))
   // Nhà một tầng nhìn xuống sàn; nhà nhiều tầng nhìn vào khoảng giữa.
   target.set(x, last ? tallest * 0.45 : tallest * 0.3, z)
 
   const tan = Math.tan(MathUtils.degToRad(camera.fov / 2)) * 0.8
-  const forward = VIEW_DIRECTION.clone().negate()
+  const closed = wallMode === 'full' && (isPitched(project) || floorsShown === 'all')
+  const direction = closed ? FROM_STREET : FROM_ABOVE
+  const forward = direction.clone().negate()
   const right = new Vector3().crossVectors(forward, new Vector3(0, 1, 0)).normalize()
   const up = new Vector3().crossVectors(right, forward)
   let distance = 4
@@ -162,7 +174,7 @@ function frameHouse(camera: PerspectiveCamera, target: Vector3, aspect: number) 
   }
   // Nhích cảnh lên một chút vì mép dưới khung có hàng nút.
   target.addScaledVector(up, -distance * tan * 0.12)
-  camera.position.copy(VIEW_DIRECTION).multiplyScalar(distance).add(target)
+  camera.position.copy(direction).multiplyScalar(distance).add(target)
 }
 
 /** Tâm và bán kính vòng tròn bao quanh nhà, tính bằng mét. */
@@ -175,12 +187,13 @@ function extent(floors: Plan[]) {
 }
 
 function Lighting() {
-  const floors = useStore((s) => s.project.floors)
+  const project = useStore((s) => s.project)
+  const { floors } = project
   const { look, direction } = useSky()
   // Trong nhà kín trần chỉ còn ánh sáng tản, mắt người vào nhà cũng tự quen dần với chỗ tối.
   const walking = useStore((s) => s.walking)
   const { x, z, radius } = useMemo(() => extent(floors), [floors])
-  const middle = useMemo(() => (floors.reduce((h, f) => h + storeyHeight(f), 0) * M) / 2, [floors])
+  const middle = useMemo(() => (houseTop(project) * M) / 2, [project])
   const sun = useRef<DirectionalLight>(null)
   const reach = Math.hypot(radius, middle) + 1.5
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { CATALOG, catalogItem } from './catalog'
 import { isStairs } from './furniture'
 import { derive } from './plan'
+import { pitchedArea } from './roof'
 import { isOutdoors, sideRooms } from './solids'
 import { stairLayout } from './stairs'
 import { clearHeight } from './storeys'
@@ -43,6 +44,7 @@ const PRICES: Record<string, number> = {
   build: 4_000_000, labour: 900_000, electric: 250_000, ceiling: 180_000,
   'floor-star': 450_000, 'floor-rings': 450_000, 'floor-checks': 260_000, 'floor-planks': 380_000, 'floor-walnut': 480_000,
   'floor-herringbone': 520_000, 'floor-terracotta': 220_000, 'floor-bevel': 260_000, 'floor-plain': 240_000, 'floor-cement': 200_000,
+  'floor-tatami': 700_000, 'floor-marble': 900_000, 'floor-stone': 350_000, 'floor-grass': 60_000, 'floor-gravel': 180_000,
   paint: 45_000, facade: 65_000, 'bath-wall': 260_000,
   'door-in': 4_500_000, 'door-out': 2_800_000, window: 2_400_000,
   'stair-step': 650_000, 'stair-rail': 1_400_000,
@@ -52,6 +54,10 @@ const ITEMS: Record<string, number> = {
   bed2: 9e6, bed18: 11e6, bed1: 5.5e6, wardrobe: 9e6, nightstand: 1.2e6, dresser: 4e6, desk: 2.8e6, office: 2.2e6,
   base: 4.2e6, sink: 5.5e6, stove: 9e6, upper: 3.2e6, fridge: 12e6, dining4: 4.5e6, dining6: 7e6, round: 4e6, chair: 0.8e6,
   toilet: 4.5e6, basin: 3e6, tub: 12e6, shower: 7.5e6, washer: 8e6, shoes: 2.5e6,
+  'sofa-classic': 28e6, fireplace: 22e6, chandelier: 6e6, daybed: 14e6, chabudai: 3e6, zabuton: 0.35e6, screen: 3.5e6,
+  'bed-canopy': 18e6, futon: 3.5e6, island: 16e6, stool: 1.1e6,
+  tree: 6e6, pine: 9e6, bamboo: 1.2e6, hedge: 1.4e6, flowers: 1.5e6, pool: 320e6, pond: 28e6, lantern: 3e6, rocks: 2.5e6, stepping: 0.9e6,
+  lounger: 2.6e6, parasol: 3.8e6, column: 5.5e6, post: 1.8e6,
 }
 /** Tủ bếp bán theo mét dài. */
 const BY_LENGTH = new Set(['base', 'sink', 'stove', 'upper'])
@@ -60,7 +66,11 @@ const BUILD_LEVEL: Record<CostLevel, number> = { basic: 3_500_000, mid: 4_000_00
 
 const FOUNDATION = 0.4
 const ROOF = 0.5
+/** Mái dốc lợp ngói trên kèo, tính trên diện tích mặt nghiêng. */
+const PITCHED_ROOF = 0.7
 const YARD = 0.5
+/** Vườn cỏ, sỏi, đá thì không có phần xây, chỉ tính vật liệu trải mặt. */
+const GARDEN = new Set<FloorId | undefined>(['grass', 'gravel', 'stone'])
 const TILE_HEIGHT = 2400
 
 export function suggestedPrice(key: string, level: CostLevel): number {
@@ -77,7 +87,7 @@ export function floorAreas(plan: Plan): { inside: number; outside: number } {
   let inside = 0
   let outside = 0
   for (const r of rooms) {
-    if (isOutdoors(r)) outside += r.area / 1e6
+    if (isOutdoors(r)) outside += GARDEN.has(r.label.floor) ? 0 : r.area / 1e6
     else inside += r.area / 1e6
   }
   for (const s of shapes.values()) {
@@ -106,7 +116,9 @@ export function estimate(project: Project, floorName: (label: RoomLabel) => { id
   const ground = areas[0]?.inside ?? 0
   // Phần mái là chỗ đất xây mà phía trên không phải sân thượng.
   const roof = Math.max(0, ground - areas.slice(1).reduce((s, a) => s + a.outside, 0))
-  const built = inside + ground * FOUNDATION + roof * ROOF + outside * YARD
+  const tiled = pitchedArea(project)
+  const roofing = tiled ? tiled * PITCHED_ROOF : roof * ROOF
+  const built = inside + ground * FOUNDATION + roofing + outside * YARD
 
   const floors = new Map<string, { name: string; area: number }>()
   const items = new Map<string, number>()
@@ -164,7 +176,7 @@ export function estimate(project: Project, floorName: (label: RoomLabel) => { id
     scope === 'build'
       ? ['Xây dựng', [
           line('build', 'Phần thô và nhân công hoàn thiện', 'm²', built,
-            `Sàn ${m(inside)} + móng ${m(ground * FOUNDATION)} + mái ${m(roof * ROOF)}${outside ? ` + sân, ban công ${m(outside * YARD)}` : ''}`),
+            `Sàn ${m(inside)} + móng ${m(ground * FOUNDATION)} + mái ${tiled ? 'dốc ' : ''}${m(roofing)}${outside ? ` + sân, ban công ${m(outside * YARD)}` : ''}`),
         ]]
       : ['Nhân công', [line('labour', 'Nhân công hoàn thiện', 'm²', inside)]],
     ['Vật tư hoàn thiện', [

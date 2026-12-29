@@ -12,4 +12,6 @@ export const PAINTS = [
   { name: 'Xám khói', color: '#c8cccd' },
   { name: 'Xanh chàm', color: '#5b7694' },
   { name: 'Đỏ gạch', color: '#b96a53' },
+  { name: 'Đỏ Thụy Điển', color: '#9e4638' },
+  { name: 'Than chì', color: '#4a5257' },
 ]

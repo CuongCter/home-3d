@@ -1,6 +1,7 @@
 import { catalogItem, FINISHES } from '../model/catalog'
 import { deleteFurniture, furnitureIssues, ISSUE_TEXT, resizeFurniture, sizeLimits, stairVoids, updateFurniture } from '../model/furniture'
 import { DEFAULT_PAINT, PAINTS } from '../model/paints'
+import { DEFAULT_ROOF, DEFAULT_TRIM, isPitched, roofShape, ROOF_COLORS, TRIMS } from '../model/roof'
 import { isOutdoors, sideRooms } from '../model/solids'
 import { formatArea, formatMm } from '../model/format'
 import { deleteOpening, deleteWall, derive, openingIssue, setWallLength, updateLabel, updateOpening, updateWall } from '../model/plan'
@@ -8,7 +9,7 @@ import { stairLayout } from '../model/stairs'
 import { clearHeight, missingStairs, setClearHeight } from '../model/storeys'
 import { facingName } from '../model/sun'
 import { mul, left as leftOf } from '../model/vec'
-import type { DoorStyle, Furniture, Opening, RoomKind, Wall } from '../model/types'
+import type { DoorStyle, Furniture, Opening, OpeningPattern, RoofKind, RoomKind, Wall } from '../model/types'
 import { usePlan, usePlanBelow, useStore } from '../store'
 import { Choice, LengthField, Swatches, TextField } from './fields'
 import { FLOOR_IDS, FLOORS, floorOf, FloorPatterns, FloorSwatch, KIND_IDS, ROOM_KINDS } from './floors'
@@ -21,6 +22,26 @@ const DOOR_STYLES: { value: DoorStyle; label: string }[] = [
   { value: 'sliding', label: 'Lùa' },
   { value: 'open', label: 'Ô trống' },
 ]
+type Pattern = OpeningPattern | 'plain'
+const PATTERNS: { value: Pattern; label: string }[] = [
+  { value: 'plain', label: 'Trơn' },
+  { value: 'grid', label: 'Chia ô' },
+  { value: 'shoji', label: 'Shoji' },
+  { value: 'louver', label: 'Lá chớp' },
+]
+const ROOFS: { value: RoofKind; label: string }[] = [
+  { value: 'flat', label: 'Bằng' },
+  { value: 'gable', label: 'Hai dốc' },
+  { value: 'hip', label: 'Bốn dốc' },
+  { value: 'japanese', label: 'Kiểu Nhật' },
+]
+const PITCHES = [
+  { value: 20, label: 'Thoải' },
+  { value: 30, label: 'Vừa' },
+  { value: 42, label: 'Dốc' },
+  { value: 52, label: 'Rất dốc' },
+]
+const swatch = (c: { name: string; color: string }) => ({ value: c.color, label: c.name, color: c.color })
 const THICKNESS = [
   { value: 110, label: 'Tường 110' },
   { value: 220, label: 'Tường 220' },
@@ -55,6 +76,7 @@ export function Inspector() {
       {body}
       {!selection && tool !== 'furnish' && <FirstSteps />}
       {!selection && tool === 'select' && <FloorPanel />}
+      {!selection && tool === 'select' && <ExteriorPanel />}
       {tool === 'furnish' ? <Library /> : <RoomList />}
       <IssueList />
     </aside>
@@ -141,6 +163,35 @@ function FloorPanel() {
   )
 }
 
+/** Mái, màu tường ngoài và màu cửa: những thứ chung cho cả căn nhà. */
+function ExteriorPanel() {
+  const project = useStore((s) => s.project)
+  const { setRoof, setTrim, setFacade } = useStore()
+  const { floors } = project
+  if (!floors.some((f) => f.walls.length)) return null
+  const roof = project.roof ?? DEFAULT_ROOF
+  const pitched = isPitched(project)
+  const missing = pitched && !floors.some((f, i) => roofShape(f, floors[i + 1], roof).faces.length)
+  // Mẫu nhà có thể mang độ dốc riêng, nên chọn mức gần nhất để hiện.
+  const pitch = PITCHES.reduce((best, p) => (Math.abs(p.value - roof.pitch) < Math.abs(best - roof.pitch) ? p.value : best), PITCHES[0].value)
+  return (
+    <section>
+      <h2>Mặt ngoài cả nhà</h2>
+      <Choice label="Mái" value={roof.kind} options={ROOFS} onChange={(kind) => setRoof({ kind })} />
+      {missing && <p className="warning">Mái dốc chỉ dựng được khi các bức tường vuông góc với nhau.</p>}
+      {pitched && (
+        <>
+          <Choice label="Độ dốc" value={pitch} options={PITCHES} onChange={(p) => setRoof({ pitch: p })} />
+          <LengthField label="Mái đua ra" value={roof.eave} min={0} max={2000} onChange={(eave) => setRoof({ eave })} />
+          <Swatches label="Màu ngói" value={roof.color} options={ROOF_COLORS.map(swatch)} onChange={(color) => setRoof({ color })} />
+        </>
+      )}
+      <Swatches label="Sơn tường ngoài" value={floors[0].facade ?? DEFAULT_PAINT} options={PAINTS.map(swatch)} onChange={setFacade} />
+      <Swatches label="Khung và cánh cửa" value={project.trim ?? DEFAULT_TRIM} options={TRIMS.map(swatch)} onChange={setTrim} />
+    </section>
+  )
+}
+
 /** Cửa nằm trên tường ngoài thì cho biết nhìn ra hướng nào. */
 function useFacing(o: Opening): string | null {
   const plan = usePlan()
@@ -153,6 +204,14 @@ function useFacing(o: Opening): string | null {
   return facingName(north, mul(leftOf(shape.dir), isOutdoors(sides.left) ? 1 : -1))
 }
 
+function useOnOuterWall(o: Opening): boolean {
+  const { shapes, rooms } = derive(usePlan())
+  const shape = shapes.get(o.wallId)
+  if (!shape) return false
+  const { left, right } = sideRooms(shape, rooms)
+  return isOutdoors(left) !== isOutdoors(right)
+}
+
 function OpeningPanel({ o }: { o: Opening }) {
   const plan = usePlan()
   const facing = useFacing(o)
@@ -160,6 +219,7 @@ function OpeningPanel({ o }: { o: Opening }) {
   const patch = (p: Partial<Opening>) => commit(updateOpening(plan, o.id, p))
   const issue = openingIssue(plan, o)
   const door = o.kind === 'door'
+  const outside = useOnOuterWall(o)
   const swings = door && (o.style === 'single' || o.style === 'double')
   return (
     <section>
@@ -173,6 +233,20 @@ function OpeningPanel({ o }: { o: Opening }) {
         </p>
       )}
       {door && <Choice label="Kiểu cửa" value={o.style} options={DOOR_STYLES} onChange={(style) => patch({ style })} />}
+      {o.style !== 'open' && (
+        <Choice
+          label={swings ? 'Mặt cánh' : 'Mặt kính'}
+          value={o.pattern ?? 'plain'}
+          options={PATTERNS}
+          onChange={(p) => patch({ pattern: p === 'plain' ? undefined : p })}
+        />
+      )}
+      {!door && outside && (
+        <label className="check">
+          <input type="checkbox" checked={!!o.shutters} onChange={(e) => patch({ shutters: e.target.checked || undefined })} />
+          Cửa chớp hai bên
+        </label>
+      )}
       <LengthField label="Rộng" value={o.width} min={200} max={8000} onChange={(width) => patch({ width })} />
       <LengthField label="Cao" value={o.height} min={200} max={6000} onChange={(height) => patch({ height })} />
       {!door && <LengthField label="Bậu cửa cao" value={o.sill} min={1} max={4000} onChange={(sill) => patch({ sill })} />}
@@ -319,6 +393,12 @@ function RoomPanel({ id }: { id: string }) {
           commit(updateLabel(plan, id, { kind, floor: undefined, ...(autoNamed && kind !== 'other' ? { name: nameFor(kind) } : {}) }))
         }
       />
+      {label.kind === 'balcony' && (
+        <label className="check">
+          <input type="checkbox" checked={!!label.roofed} onChange={(e) => commit(updateLabel(plan, id, { roofed: e.target.checked || undefined }))} />
+          Có mái che
+        </label>
+      )}
       <Swatches
         label="Sàn"
         value={floorOf(label)}

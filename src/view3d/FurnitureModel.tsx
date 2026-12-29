@@ -3,6 +3,9 @@ import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { Plane, Raycaster, Vector2, Vector3, type Camera } from 'three'
 import { furnitureIssues, isStairs, snapFurniture, updateFurniture, type FurnitureIssue } from '../model/furniture'
+import { derive } from '../model/plan'
+import { roomContains } from '../model/rooms'
+import { isOutdoors } from '../model/solids'
 import type { Furniture, Plan, Vec } from '../model/types'
 import { floorElevation, planOf, useStore, type WallMode } from '../store'
 import { furnitureGeometry } from './furnitureGeometry'
@@ -37,11 +40,14 @@ export function FurnitureLayer({ plan, index, voids, mode, interactive, stairsOn
   const held = useStore((s) => s.ghost)
   const [selection, ghost] = isActive ? [chosen, held] : [null, null]
   const issues = furnitureIssues(plan, voids)
+  const { rooms } = derive(plan)
+  // Cây cối, hồ nước ngoài vườn không bị tầng trên che nên vẫn hiện khi đang xem tầng khác.
+  const inYard = (f: Furniture) => rooms.some((r) => isOutdoors(r) && roomContains(r, f))
   const ghostIssue = ghost && furnitureIssues({ ...plan, furniture: [...plan.furniture, ghost] }, voids).get(ghost.id)
   return (
     <>
       {plan.furniture
-        .filter((f) => (stairsOnly ? isStairs(f) : mode !== 'cut' || f.z < HANGING))
+        .filter((f) => (stairsOnly ? isStairs(f) || inYard(f) : mode !== 'cut' || f.z < HANGING))
         .map((f) => (
           <FurnitureItem
             key={f.id}

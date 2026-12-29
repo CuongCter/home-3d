@@ -17,6 +17,9 @@ export interface Wall {
 
 export type DoorStyle = 'single' | 'double' | 'sliding' | 'open'
 
+/** Ô kẻ kiểu châu Âu, giấy shoji kiểu Nhật, lá chớp kiểu Đông Dương. */
+export type OpeningPattern = 'grid' | 'shoji' | 'louver'
+
 export interface Opening {
   id: Id
   wallId: Id
@@ -32,6 +35,10 @@ export interface Opening {
   hinge: 'a' | 'b'
   /** Cánh mở về bên trái (1) hay bên phải (-1) của hướng a → b. */
   side: 1 | -1
+  /** Kiểu chia kính hoặc mặt cánh; bỏ trống là để trơn. */
+  pattern?: OpeningPattern
+  /** Cửa chớp mở áp vào mặt ngoài tường, hai bên cửa sổ. */
+  shutters?: boolean
 }
 
 export type RoomKind =
@@ -57,10 +64,13 @@ export interface RoomLabel {
   floor?: FloorId
   /** Màu sơn các mặt tường trong phòng. */
   paint?: string
+  /** Sân, hiên có mái che, ví dụ hiên trước hay chỗ để xe. */
+  roofed?: boolean
 }
 
 export type FloorId =
   | 'star' | 'planks' | 'rings' | 'checks' | 'terracotta' | 'bevel' | 'plain' | 'walnut' | 'herringbone' | 'cement'
+  | 'tatami' | 'marble' | 'stone' | 'grass' | 'gravel'
 
 export interface Furniture {
   id: Id
@@ -112,6 +122,17 @@ export interface CostSettings {
   prices: Record<string, number>
 }
 
+export type RoofKind = 'flat' | 'gable' | 'hip' | 'japanese'
+
+export interface Roof {
+  kind: RoofKind
+  /** Độ dốc, tính bằng độ. */
+  pitch: number
+  /** Phần mái đua ra khỏi mặt ngoài của tường, mm. */
+  eave: number
+  color: string
+}
+
 export interface Project {
   version: 1
   id: Id
@@ -120,6 +141,10 @@ export interface Project {
   floors: Plan[]
   site?: Site
   cost?: CostSettings
+  /** Bỏ trống là mái bằng. */
+  roof?: Roof
+  /** Màu khung cửa, cánh cửa và diềm mái. */
+  trim?: string
 }
 
 export const newId = (): Id => crypto.randomUUID().slice(0, 8)

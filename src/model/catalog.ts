@@ -10,6 +10,7 @@ import { stairFootprint, stairParts, type StairKind } from './stairs'
  */
 export type Slot =
   | 'main' | 'soft' | 'wood' | 'dark' | 'metal' | 'white' | 'linen' | 'glass' | 'leaf' | 'red' | 'glow'
+  | 'stone' | 'water' | 'paper'
 
 export interface Part {
   shape: 'box' | 'soft' | 'cyl' | 'ball'
@@ -36,7 +37,7 @@ export interface Rect {
   d: number
 }
 
-export type Group = 'living' | 'bedroom' | 'kitchen' | 'bath' | 'stairs' | 'other'
+export type Group = 'living' | 'bedroom' | 'kitchen' | 'bath' | 'stairs' | 'garden' | 'other'
 
 export const GROUPS: { id: Group; label: string }[] = [
   { id: 'living', label: 'Phòng khách' },
@@ -44,6 +45,7 @@ export const GROUPS: { id: Group; label: string }[] = [
   { id: 'kitchen', label: 'Bếp, ăn' },
   { id: 'bath', label: 'Vệ sinh' },
   { id: 'stairs', label: 'Cầu thang' },
+  { id: 'garden', label: 'Sân vườn' },
   { id: 'other', label: 'Khác' },
 ]
 
@@ -244,7 +246,109 @@ export const CATALOG: CatalogItem[] = [
     ],
   },
 
+  {
+    type: 'sofa-classic', name: 'Sofa tân cổ điển', group: 'living', w: 2200, d: 920, h: 1000, hug: true, color: INDIGO,
+    parts: (w, d, h) => [
+      ...[-1, 1].flatMap((i) => [-1, 1].map((j) => ball('metal', i * (w / 2 - 110), j * (d / 2 - 110), 0, 90, 90, 130))),
+      soft('main', 0, 0, 110, w, d, 220),
+      soft('main', 0, -d / 2 + 120, 110, w - 200, 240, h - 250),
+      { ...cyl('main', 0, -d / 2 + 120, h - 230, w - 240, 230, 230), lying: true },
+      ...[-1, 1].flatMap((i) => [soft('main', i * (w / 2 - 120), 30, 110, 240, d - 60, 480), ball('main', i * (w / 2 - 120), 30, 520, 240, d - 60, 200)]),
+      ...[-0.5, 0.5].map((i) => soft('soft', i * (w - 500), 90, 320, (w - 510) , d - 330, 150)).map((p) => ({ ...p, w: p.w / 2, x: p.x / 2 })),
+      ...Array.from({ length: 6 }, (_, i) => ball('metal', -w / 2 + 330 + ((w - 660) * i) / 5, -d / 2 + 246, h - 420, 32, 26, 32)),
+    ],
+  },
+  {
+    type: 'fireplace', name: 'Lò sưởi', group: 'living', w: 1500, d: 420, h: 1250, hug: true, color: WHITE,
+    parts: (w, d, h) => [
+      box('stone', 0, 0, 0, w, d, 50),
+      box('main', -w / 2 + 170, 0, 50, 300, d - 60, h - 150),
+      box('main', w / 2 - 170, 0, 50, 300, d - 60, h - 150),
+      box('main', 0, 0, h - 430, w - 640, d - 60, 330),
+      box('dark', 0, -d / 2 + 60, 50, w - 640, 120, h - 480),
+      box('main', 0, 0, h - 100, w, d, 100),
+      ...[-1, 0, 1].map((i): Part => ({ ...cyl('wood', i * 30, 20 + i * 70, 70 + (i ? 0 : 80), 460, 100, 100), lying: true })),
+      ball('glow', -60, 20, 150, 180, 130, 260),
+      ball('red', 80, 30, 140, 150, 120, 190),
+      box('metal', 0, -40, h, 380, 60, 330),
+    ],
+  },
+  {
+    type: 'chandelier', name: 'Đèn chùm', group: 'living', w: 800, d: 800, h: 850, z: 2150, color: CREAM,
+    parts: (w, d, h) => [
+      cyl('metal', 0, 0, h * 0.45, 24, 24, h * 0.55),
+      cyl('metal', 0, 0, h - 30, 130, 130, 30),
+      ball('metal', 0, 0, h * 0.2, 150, 150, h * 0.3),
+      box('metal', 0, 0, h * 0.26, w - 130, 22, 22),
+      box('metal', 0, 0, h * 0.26, 22, d - 130, 22),
+      ...Array.from({ length: 8 }, (_, i) => {
+        const t = (i / 8) * 2 * Math.PI
+        const [x, y] = [Math.cos(t) * (w / 2 - 60), Math.sin(t) * (d / 2 - 60)]
+        return [cyl('metal', x, y, h * 0.24, 70, 70, 24), { ...cyl('glow', x, y, h * 0.3, 110, 110, 130), taper: 0.6 }]
+      }).flat(),
+      ball('glass', 0, 0, 0, 90, 90, 110),
+    ],
+  },
+  {
+    type: 'daybed', name: 'Sập gỗ', group: 'living', w: 1900, d: 1250, h: 480, hug: true, color: WALNUT,
+    parts: (w, d, h) => [
+      ...legs('main', w, d, h - 170, 130, 20),
+      box('main', 0, 0, h - 170, w - 60, d - 60, 110),
+      box('main', 0, 0, h - 60, w, d, 60),
+      box('linen', 0, 0, h, w - 160, d - 160, 14),
+      box('main', 0, 0, h + 14, 620, 420, 200),
+      cyl('white', -90, 0, h + 214, 150, 150, 110),
+      cyl('white', 130, 70, h + 214, 70, 70, 50),
+    ],
+  },
+  {
+    type: 'chabudai', name: 'Bàn trà kiểu Nhật', group: 'living', w: 1300, d: 850, h: 350, hasKneeRoom: true, color: OAK,
+    parts: (w, d, h) => [soft('main', 0, 0, h - 50, w, d, 50), ...legs('main', w, d, h - 50, 80, 90), cyl('dark', 0, 0, h, 170, 170, 110), cyl('white', 220, 90, h, 80, 80, 60), cyl('white', -210, -80, h, 80, 80, 60)],
+  },
+  {
+    type: 'zabuton', name: 'Đệm ngồi', group: 'living', w: 550, d: 550, h: 80, tucks: true, color: INDIGO,
+    parts: (w, d, h) => [soft('main', 0, 0, 0, w, d, h), ball('soft', 0, 0, h - 8, 40, 40, 14)],
+  },
+  {
+    type: 'screen', name: 'Bình phong', group: 'living', w: 1800, d: 300, h: 1700, color: WALNUT,
+    parts: (w, d, h) => {
+      const n = Math.max(2, Math.round(w / 450))
+      const each = w / n
+      return Array.from({ length: n }, (_, i): Part[] => {
+        const x = -w / 2 + each * (i + 0.5)
+        const y = (i % 2 ? 1 : -1) * (d / 2 - 30)
+        return [
+          box('paper', x, y, 60, each - 60, 12, h - 100),
+          box('main', x - each / 2 + 20, y, 0, 36, 36, h), box('main', x + each / 2 - 20, y, 0, 36, 36, h),
+          ...[0.03, 0.27, 0.5, 0.74, 0.975].map((t) => box('main', x, y, h * t, each - 40, 26, 26)),
+          box('main', x, y, 60, 18, 24, h - 100),
+          ...(i ? [box('main', x - each / 2, 0, h * 0.5, 24, d - 40, 24)] : []),
+        ]
+      }).flat()
+    },
+  },
+
   /* ---------- Phòng ngủ ---------- */
+  {
+    type: 'bed-canopy', name: 'Giường bốn cọc', group: 'bedroom', w: 1900, d: 2150, h: 2100, hug: true, color: WALNUT,
+    parts: (w, d, h) => [
+      ...bed(2)(w - 60, d - 60, 1050),
+      ...legs('main', w, d, h, 70, 0),
+      box('main', 0, -d / 2 + 35, h - 60, w, 60, 60), box('main', 0, d / 2 - 35, h - 60, w, 60, 60),
+      box('main', -w / 2 + 35, 0, h - 60, 60, d, 60), box('main', w / 2 - 35, 0, h - 60, 60, d, 60),
+      box('linen', 0, 0, h - 40, w - 90, d - 90, 12),
+      ...[-1, 1].flatMap((i) => [-1, 1].map((j) => soft('linen', i * (w / 2 - 70), j * (d / 2 - 180), 60, 60, 240, h - 130))),
+    ],
+  },
+  {
+    type: 'futon', name: 'Nệm futon', group: 'bedroom', w: 1400, d: 2050, h: 260, hug: true, color: INDIGO,
+    parts: (w, d, h) => [
+      soft('white', 0, 0, 0, w, d, h * 0.5),
+      soft('main', 0, d * 0.13, h * 0.32, w + 0, d * 0.72, h * 0.5),
+      soft('soft', 0, -d * 0.2, h * 0.5, w - 10, d * 0.14, h * 0.36),
+      ...[-1, 1].map((i) => soft('linen', (i * w) / 4, -d / 2 + 230, h * 0.46, w / 2 - 90, 330, h * 0.54)),
+    ],
+  },
   { type: 'bed2', name: 'Giường đôi 1,6 m', group: 'bedroom', w: 1680, d: 2100, h: 1000, hug: true, color: WALNUT, parts: bed(2) },
   { type: 'bed18', name: 'Giường đôi 1,8 m', group: 'bedroom', w: 1880, d: 2100, h: 1000, hug: true, color: OAK, parts: bed(2) },
   { type: 'bed1', name: 'Giường đơn', group: 'bedroom', w: 1080, d: 2050, h: 900, hug: true, color: OAK, parts: bed(1) },
@@ -359,6 +463,24 @@ export const CATALOG: CatalogItem[] = [
     ],
   },
 
+  {
+    type: 'island', name: 'Đảo bếp', group: 'kitchen', w: 1800, d: 900, h: 900, hasKneeRoom: true, color: MOSS,
+    parts: (w, d, h) => [
+      box('dark', 0, -110, 0, w - 80, d - 320, 80),
+      box('main', 0, -110, 80, w - 40, d - 260, h - 120),
+      ...Array.from({ length: 3 }, (_, i) => box('soft', (i - 1) * ((w - 40) / 3), d / 2 - 236, 120, (w - 40) / 3 - 40, 16, h - 200)),
+      box('linen', 0, 0, h - 40, w, d, 40),
+    ],
+  },
+  {
+    type: 'stool', name: 'Ghế quầy', group: 'kitchen', w: 400, d: 400, h: 700, tucks: true, color: OAK,
+    parts: (w, d, h) => [
+      soft('main', 0, 0, h - 60, w, d, 60),
+      ...legs('dark', w, d, h - 60, 30, 30),
+      box('dark', 0, d / 2 - 45, 220, w - 60, 24, 24), box('dark', 0, -d / 2 + 45, 220, w - 60, 24, 24),
+    ],
+  },
+
   /* ---------- Vệ sinh ---------- */
   {
     type: 'toilet', name: 'Bồn cầu', group: 'bath', w: 400, d: 700, h: 780, hug: true, color: WHITE,
@@ -449,6 +571,173 @@ export const CATALOG: CatalogItem[] = [
       ball('glow', 0, d * 0.29, h - 210, 130, 90, 100),
     ],
   },
+
+  /* ---------- Sân vườn ---------- */
+  {
+    type: 'tree', name: 'Cây bóng mát', group: 'garden', w: 2600, d: 2600, h: 4200, color: OAK,
+    // Tán cây vươn qua đầu nên chỉ gốc cây chiếm chỗ.
+    footprint: () => [{ x: 0, y: 0, w: 420, d: 420 }],
+    parts: (w, d, h) => [
+      { ...cyl('wood', 0, 0, 0, 240, 240, h * 0.5), taper: 0.6 },
+      ball('leaf', 0, 0, h * 0.36, w * 0.8, d * 0.8, h * 0.46),
+      ball('leaf', w * 0.2, -d * 0.12, h * 0.5, w * 0.6, d * 0.6, h * 0.38),
+      ball('leaf', -w * 0.21, d * 0.14, h * 0.46, w * 0.58, d * 0.58, h * 0.36),
+      ball('leaf', w * 0.02, d * 0.06, h * 0.64, w * 0.56, d * 0.56, h * 0.36),
+      ball('leaf', -w * 0.08, -d * 0.24, h * 0.42, w * 0.5, d * 0.5, h * 0.32),
+    ],
+  },
+  {
+    type: 'pine', name: 'Cây tùng', group: 'garden', w: 1700, d: 1500, h: 2300, color: WALNUT,
+    footprint: () => [{ x: 0, y: 0, w: 360, d: 360 }],
+    parts: (w, d, h) => [
+      { ...cyl('wood', 0, 0, 0, 170, 170, h * 0.42), taper: 0.8 },
+      { ...cyl('wood', w * 0.06, 0, h * 0.4, 130, 130, h * 0.42), taper: 0.6 },
+      ball('leaf', -w * 0.24, d * 0.08, h * 0.36, w * 0.52, d * 0.6, h * 0.14),
+      ball('leaf', w * 0.24, -d * 0.1, h * 0.52, w * 0.52, d * 0.62, h * 0.14),
+      ball('leaf', -w * 0.12, d * 0.02, h * 0.69, w * 0.5, d * 0.56, h * 0.14),
+      ball('leaf', w * 0.08, 0, h * 0.84, w * 0.44, d * 0.48, h * 0.16),
+    ],
+  },
+  {
+    type: 'bamboo', name: 'Khóm trúc', group: 'garden', w: 1200, d: 450, h: 2800, color: MOSS,
+    footprint: (w, d) => [{ x: 0, y: 0, w: w * 0.9, d: d * 0.6 }],
+    parts: (w, d, h) => Array.from({ length: Math.max(3, Math.round(w / 170)) }, (_, i, all = Math.max(3, Math.round(w / 170))) => {
+      const x = -w / 2 + 210 + ((w - 420) * i) / (all - 1)
+      const y = ((i * 7) % 5 - 2) * (d * 0.09)
+      const tall = h * (0.78 + ((i * 3) % 4) * 0.073)
+      return [
+        cyl('leaf', x, y, 0, 38, 38, tall),
+        ball('leaf', x, y, tall * 0.42, 300, d * 0.6, tall * 0.2),
+        ball('leaf', x + 40, y, tall * 0.66, 340, d * 0.72, tall * 0.24),
+        ball('leaf', x - 30, y, tall * 0.86, 230, d * 0.5, tall * 0.14),
+      ]
+    }).flat(),
+  },
+  {
+    type: 'hedge', name: 'Hàng rào cây', group: 'garden', w: 2000, d: 450, h: 900, hug: true, color: MOSS,
+    parts: (w, d, h) => [
+      soft('leaf', 0, 0, 0, w, d - 30, h - 40),
+      ...Array.from({ length: Math.max(2, Math.round(w / 330)) }, (_, i, n = Math.max(2, Math.round(w / 330))) =>
+        ball('leaf', -w / 2 + (w * (i + 0.5)) / n, (i % 2 ? 1 : -1) * 20, h * 0.62, w / n, d - 40, h * 0.38)),
+    ],
+  },
+  {
+    type: 'flowers', name: 'Bồn hoa', group: 'garden', w: 1600, d: 450, h: 550, hug: true, color: WHITE,
+    parts: (w, d, h) => [
+      box('stone', 0, 0, 0, w, d, h * 0.45),
+      ...Array.from({ length: Math.max(3, Math.round(w / 200)) }, (_, i, n = Math.max(3, Math.round(w / 200))) => {
+        const x = -w / 2 + (w * (i + 0.5)) / n
+        return [
+          ball('leaf', x, 0, h * 0.35, w / n, d * 0.8, h * 0.45),
+          ball((['red', 'glow', 'white'] as Slot[])[i % 3], x, ((i % 3) - 1) * d * 0.16, h * 0.72, 120, 120, h * 0.26),
+        ]
+      }).flat(),
+    ],
+  },
+  {
+    type: 'pool', name: 'Bể bơi', group: 'garden', w: 6000, d: 3000, h: 160, color: '#e6e3da',
+    parts: (w, d, h) => [
+      box('main', 0, -d / 2 + 150, 0, w, 300, h),
+      box('main', 0, d / 2 - 150, 0, w, 300, h),
+      box('main', -w / 2 + 150, 0, 0, 300, d - 600, h),
+      box('main', w / 2 - 150, 0, 0, 300, d - 600, h),
+      box('water', 0, 0, 0, w - 600, d - 600, h - 60),
+      cyl('metal', w / 2 - 260, -260, h, 40, 40, 620),
+      cyl('metal', w / 2 - 260, 260, h, 40, 40, 620),
+    ],
+  },
+  {
+    type: 'pond', name: 'Hồ cá Koi', group: 'garden', w: 2600, d: 1600, h: 320, color: GREY,
+    parts: (w, d, h) => [
+      cyl('water', -w * 0.08, 0, 0, w * 0.76, d * 0.84, h * 0.4),
+      cyl('water', w * 0.2, d * 0.06, 0, w * 0.5, d * 0.7, h * 0.4),
+      ...Array.from({ length: 16 }, (_, i) => {
+        const t = (i / 16) * 2 * Math.PI
+        const size = 330 + ((i * 5) % 4) * 45
+        return ball('stone', Math.cos(t) * (w / 2 - size / 2), Math.sin(t) * (d / 2 - size / 2.6), 0, size, size * 0.76, h * (0.62 + ((i * 3) % 4) * 0.12))
+      }),
+      ...[[-0.18, 0.1], [0.04, -0.12], [0.2, 0.12]].map(([x, y], i) => ball(i % 2 ? 'white' : 'red', w * x, d * y, h * 0.36, 260, 80, 40)),
+    ],
+  },
+  {
+    type: 'lantern', name: 'Đèn đá', group: 'garden', w: 520, d: 520, h: 1250, color: GREY,
+    parts: (w, d, h) => [
+      cyl('stone', 0, 0, 0, w * 0.8, d * 0.8, h * 0.09),
+      { ...cyl('stone', 0, 0, h * 0.09, w * 0.34, d * 0.34, h * 0.42), taper: 0.86 },
+      cyl('stone', 0, 0, h * 0.51, w * 0.74, d * 0.74, h * 0.08),
+      box('glow', 0, 0, h * 0.59, w * 0.4, d * 0.4, h * 0.17),
+      ...[-1, 1].flatMap((i) => [-1, 1].map((j) => box('stone', i * w * 0.2, j * d * 0.2, h * 0.59, 50, 50, h * 0.17))),
+      { ...cyl('stone', 0, 0, h * 0.76, w, d, h * 0.14), taper: 0.3 },
+      ball('stone', 0, 0, h * 0.88, w * 0.22, d * 0.22, h * 0.12),
+    ],
+  },
+  {
+    type: 'rocks', name: 'Đá cảnh', group: 'garden', w: 1300, d: 900, h: 700, color: GREY,
+    parts: (w, d, h) => [
+      ball('stone', -w * 0.14, -d * 0.06, 0, w * 0.6, d * 0.72, h),
+      ball('stone', w * 0.26, d * 0.08, 0, w * 0.46, d * 0.6, h * 0.56),
+      ball('stone', -w * 0.3, d * 0.28, 0, w * 0.32, d * 0.36, h * 0.34),
+      ball('leaf', w * 0.06, d * 0.32, 0, w * 0.3, d * 0.28, h * 0.3),
+    ],
+  },
+  {
+    type: 'stepping', name: 'Lối đá', group: 'garden', w: 700, d: 2400, h: 30, flat: true, color: GREY,
+    parts: (w, d, h) => {
+      const n = Math.max(1, Math.round(d / 600))
+      return Array.from({ length: n }, (_, i) =>
+        soft('stone', (i % 2 ? 1 : -1) * w * 0.07, -d / 2 + (d * (i + 0.5)) / n, 0, w * 0.82, (d / n) * 0.76, h))
+    },
+  },
+  {
+    type: 'lounger', name: 'Ghế nằm', group: 'garden', w: 700, d: 1950, h: 700, color: OAK,
+    parts: (w, d, h) => [
+      ...legs('main', w, d, 260, 50, 60),
+      box('main', 0, 0, 260, w, d, 40),
+      soft('white', 0, d * 0.14, 300, w - 40, d * 0.7, 90),
+      { ...soft('white', 0, -d * 0.33, 300 + (h - 390) / 2, w - 40, d * 0.3, 90), slope: { axis: 'y', rise: -(h - 390) / (d * 0.3) } },
+    ],
+  },
+  {
+    type: 'parasol', name: 'Bàn và ô che', group: 'garden', w: 2400, d: 2400, h: 2500, color: CREAM,
+    footprint: () => [{ x: 0, y: 0, w: 900, d: 900 }],
+    parts: (w, d, h) => [
+      cyl('wood', 0, 0, 700, 900, 900, 36),
+      cyl('dark', 0, 0, 0, 420, 420, 60),
+      cyl('dark', 0, 0, 60, 55, 55, h - 100),
+      { ...cyl('main', 0, 0, h - 480, w, d, 440), taper: 0.04 },
+      cyl('soft', 0, 0, h - 540, w, d, 60),
+    ],
+  },
+  {
+    type: 'car', name: 'Ô tô', group: 'garden', w: 1850, d: 4500, h: 1500, color: WHITE,
+    parts: (w, d, h) => [
+      ...[-1, 1].flatMap((i) => [-0.31, 0.31].map((y): Part => ({ ...cyl('dark', i * (w / 2 - 130), d * y, 0, 230, 660, 660), lying: true }))),
+      ...[-1, 1].flatMap((i) => [-0.31, 0.31].map((y): Part => ({ ...cyl('metal', i * (w / 2 - 125), d * y, 130, 236, 400, 400), lying: true }))),
+      soft('main', 0, 0, 260, w - 40, d, h * 0.38),
+      soft('dark', 0, -d * 0.05, h * 0.52, w - 190, d * 0.52, h * 0.4),
+      soft('main', 0, -d * 0.06, h * 0.9, w - 260, d * 0.36, h * 0.1),
+      ...[-1, 1].flatMap((i) => [
+        box('glow', i * (w / 2 - 280), d / 2 - 14, 560, 330, 40, 110),
+        box('red', i * (w / 2 - 260), -d / 2 + 14, 600, 300, 40, 100),
+        box('main', i * (w / 2 - 65), d * 0.17, 900, 130, 90, 90),
+      ]),
+      box('dark', 0, d / 2 - 12, 330, w * 0.5, 40, 130),
+    ],
+  },
+  {
+    type: 'column', name: 'Cột tròn', group: 'garden', w: 420, d: 420, h: 3000, color: WHITE,
+    parts: (w, d, h) => [
+      box('main', 0, 0, 0, w, d, 120),
+      cyl('main', 0, 0, 120, w * 0.88, d * 0.88, 80),
+      { ...cyl('main', 0, 0, 200, w * 0.72, d * 0.72, h - 440), taper: 0.86 },
+      cyl('main', 0, 0, h - 240, w * 0.8, d * 0.8, 90),
+      box('main', 0, 0, h - 150, w, d, 150),
+    ],
+  },
+  {
+    type: 'post', name: 'Cột vuông', group: 'garden', w: 200, d: 200, h: 3000, color: WALNUT,
+    parts: (w, d, h) => [box('main', 0, 0, 0, w - 50, d - 50, h), box('stone', 0, 0, 0, w, d, 90)],
+  },
 ]
 
 const byType = new Map(CATALOG.map((c) => [c.type, c]))
@@ -495,5 +784,8 @@ export function slotColor(slot: Slot, main: string): string {
     case 'leaf': return '#4f7d4c'
     case 'red': return '#a83a2c'
     case 'glow': return '#ffe9b8'
+    case 'stone': return '#a9a79e'
+    case 'water': return '#5fb0c9'
+    case 'paper': return '#f8f1de'
   }
 }

@@ -330,6 +330,13 @@ dialog .warning { padding: 8px 10px; border-left: 3px solid var(--brick); backgr
 .start li button:hover { background: var(--lime); }
 .start li strong { font-weight: 650; min-height: 2.6em; display: grid; align-content: end; }
 .start li span { min-height: 3.9em; font-size: 13.5px; color: var(--muted); }
+.start h3 { margin: 18px 0 0; }
+.start footer { position: sticky; bottom: 0; margin-bottom: -24px; padding-bottom: 16px; background: var(--panel); }
+.start ul.styles { --m: 17.5px; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.start .styles strong, .start .styles span { min-height: 0; }
+.front-drawing { width: calc(var(--w) * var(--m)); height: calc(var(--h) * var(--m)); max-width: 100%; margin-bottom: 8px; shape-rendering: geometricPrecision; }
+.front-drawing polygon { stroke-width: 14; stroke-linejoin: round; }
+.front-drawing .ground { fill: var(--ink); }
 .template-drawing { width: calc(var(--w) * var(--m)); height: calc(var(--h) * var(--m)); margin-bottom: 8px; }
 .template-drawing .furniture { stroke: none; }
 .template-drawing .opening path { stroke-width: 0.7px; }
@@ -388,7 +395,7 @@ dialog .warning { padding: 8px 10px; border-left: 3px solid var(--brick); backgr
 .inspector .warning { padding: 8px 10px; border-left: 3px solid var(--brick); background: #fbe9e4; color: var(--ink); font-size: 14px; }
 
 .inspector .field { display: grid; grid-template-columns: 1fr 128px; align-items: center; gap: 10px; }
-.inspector input:not([type='radio']) { width: 100%; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 5px; background: #fff; }
+.inspector input:not([type='radio'], [type='checkbox']) { width: 100%; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 5px; background: #fff; }
 .inspector input:focus { border-color: var(--shutter); outline: 1px solid var(--shutter); }
 .inspector .field:has(> input) { grid-template-columns: 44px 1fr; }
 .length { position: relative; }
@@ -448,6 +455,7 @@ dd, .num { font-variant-numeric: tabular-nums; }
   .dialog-body { padding: 16px; }
   .start { --m: 10px; }
   .start ul { grid-template-columns: repeat(2, 1fr); }
+  .start ul.styles { --m: 15px; grid-template-columns: 1fr; }
   .export-columns { grid-template-columns: minmax(0, 1fr); }
   .preview svg { max-height: 44dvh; }
   .help-sections { columns: 1; }
