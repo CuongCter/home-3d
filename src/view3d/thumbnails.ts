@@ -1,6 +1,7 @@
-import { Box3, DirectionalLight, HemisphereLight, Mesh, OrthographicCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import { Box3, DirectionalLight, HemisphereLight, Mesh, OrthographicCamera, NeutralToneMapping, PMREMGenerator, Scene, Vector3, WebGLRenderer } from 'three'
 import { CATALOG } from '../model/catalog'
-import { furnitureGeometry } from './furnitureGeometry'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { disposeMesh, furnitureGeometry } from './furnitureGeometry'
 import { materials } from './materials'
 
 const SIZE = 144
@@ -12,10 +13,16 @@ const SLICE = 12
 export async function renderThumbnails(): Promise<Record<string, string>> {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
   renderer.setSize(SIZE, SIZE, false)
+  renderer.toneMapping = NeutralToneMapping
   const scene = new Scene()
-  const sun = new DirectionalLight('#fff3dd', 1.7)
+  // Kim loại, kính và men sứ cần có gì đó để soi bóng.
+  const pmrem = new PMREMGenerator(renderer)
+  const studio = pmrem.fromScene(new RoomEnvironment(), 0.04)
+  scene.environment = studio.texture
+  scene.environmentIntensity = 0.55
+  const sun = new DirectionalLight('#fff3dd', 2.2)
   sun.position.set(-1, 2.4, 1.6)
-  scene.add(new HemisphereLight('#ffffff', '#e6dfd2', 2), sun)
+  scene.add(new HemisphereLight('#ffffff', '#e6dfd2', 1), sun)
   const camera = new OrthographicCamera()
   const view = new Vector3(0.75, 0.7, 1).normalize()
 
@@ -27,9 +34,11 @@ export async function renderThumbnails(): Promise<Record<string, string>> {
         await new Promise((r) => setTimeout(r))
         since = performance.now()
       }
-      const { solid, materials: surfaces, glass } = furnitureGeometry(item.type, item.w, item.d, item.h, item.color)
+      const model = furnitureGeometry(item.type, item.w, item.d, item.h, item.color)
+      const { solid, materials: surfaces, glass, layers } = model
       const meshes: Mesh[] = [new Mesh(solid, surfaces)]
       if (glass) meshes.push(new Mesh(glass, materials.glass))
+      meshes.push(...layers.map((l) => new Mesh(l.geometry, l.material)))
       scene.add(...meshes)
 
       const box = new Box3().setFromObject(meshes[0])
@@ -51,10 +60,11 @@ export async function renderThumbnails(): Promise<Record<string, string>> {
       images[item.type] = renderer.domElement.toDataURL()
 
       scene.remove(...meshes)
-      solid.dispose()
-      glass?.dispose()
+      disposeMesh(model)
     }
   } finally {
+    studio.dispose()
+    pmrem.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
   }

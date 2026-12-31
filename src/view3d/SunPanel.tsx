@@ -18,7 +18,8 @@ export function SunPanel() {
   const { rise, set } = sunTimes(site.city, number)
   const { altitude, azimuth } = sunPosition(site.city, number, minutes)
   const from = Math.floor(rise / 30) * 30
-  const to = Math.ceil(set / 30) * 30
+  // Kéo qua lúc mặt trời lặn để xem nhà lên đèn.
+  const to = 22 * 60
   const update = (patch: { day?: DayId; minutes?: number }) =>
     useStore.setState((s) => ({ sun: { ...s.sun, ...patch } }))
 

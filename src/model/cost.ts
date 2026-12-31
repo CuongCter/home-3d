@@ -54,9 +54,9 @@ const ITEMS: Record<string, number> = {
   bed2: 9e6, bed18: 11e6, bed1: 5.5e6, wardrobe: 9e6, nightstand: 1.2e6, dresser: 4e6, desk: 2.8e6, office: 2.2e6,
   base: 4.2e6, sink: 5.5e6, stove: 9e6, upper: 3.2e6, fridge: 12e6, dining4: 4.5e6, dining6: 7e6, round: 4e6, chair: 0.8e6,
   toilet: 4.5e6, basin: 3e6, tub: 12e6, shower: 7.5e6, washer: 8e6, shoes: 2.5e6,
-  'sofa-classic': 28e6, fireplace: 22e6, chandelier: 6e6, daybed: 14e6, chabudai: 3e6, zabuton: 0.35e6, screen: 3.5e6,
+  'sofa-classic': 28e6, fireplace: 22e6, chandelier: 6e6, fan: 3.2e6, curtain: 2.4e6, daybed: 14e6, chabudai: 3e6, zabuton: 0.35e6, screen: 3.5e6,
   'bed-canopy': 18e6, futon: 3.5e6, island: 16e6, stool: 1.1e6,
-  tree: 6e6, pine: 9e6, bamboo: 1.2e6, hedge: 1.4e6, flowers: 1.5e6, pool: 320e6, pond: 28e6, lantern: 3e6, rocks: 2.5e6, stepping: 0.9e6,
+  tree: 6e6, palm: 2.5e6, pine: 9e6, bamboo: 1.2e6, hedge: 1.4e6, flowers: 1.5e6, pool: 320e6, pond: 28e6, lantern: 3e6, rocks: 2.5e6, stepping: 0.9e6,
   lounger: 2.6e6, parasol: 3.8e6, column: 5.5e6, post: 1.8e6,
 }
 /** Tủ bếp bán theo mét dài. */

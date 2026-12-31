@@ -1,24 +1,27 @@
-import { Color } from 'three'
+import { Color, MathUtils } from 'three'
 
 export interface SkyLook {
+  /** Đỉnh trời và chân trời. */
   top: string
   bottom: string
   sun: string
   sunPower: number
+  /** Độ mạnh của ánh sáng tản từ bầu trời. */
   ambient: number
-  fill: number
+  /** 0 là ban ngày, 1 là đêm: đèn sáng dần và sao hiện ra. */
+  night: number
 }
 
-/** Bầu trời khi không xem nắng: sáng đều, dễ nhìn. */
-export const DAYLIGHT: SkyLook = { top: '#dfe9ec', bottom: '#edf2f1', sun: '#fff3dd', sunPower: 1.5, ambient: 2, fill: 0.55 }
+/** Bầu trời khi không xem nắng: buổi sáng quang mây, sáng đều, dễ nhìn. */
+export const DAYLIGHT: SkyLook = { top: '#4583c2', bottom: '#d6e6ee', sun: '#fff0d8', sunPower: 3.1, ambient: 1.55, night: 0 }
 
 /** Theo độ cao mặt trời: đêm, chạng vạng, nắng xiên, rồi nắng đứng bóng. */
 const STOPS: [number, SkyLook][] = [
-  [-10, { top: '#2b3a4d', bottom: '#4a5866', sun: '#ffb070', sunPower: 0, ambient: 0.75, fill: 0.2 }],
-  [-1, { top: '#7d8ea6', bottom: '#e2b594', sun: '#ff9a55', sunPower: 0, ambient: 1.15, fill: 0.25 }],
-  [6, { top: '#b4cbd9', bottom: '#f6dcb8', sun: '#ffb873', sunPower: 1.9, ambient: 1.35, fill: 0.3 }],
-  [25, { top: '#cfe1ea', bottom: '#eef2ee', sun: '#ffe6bf', sunPower: 2.5, ambient: 1.55, fill: 0.35 }],
-  [90, { top: '#d3e5ee', bottom: '#eff4f3', sun: '#fff6e6', sunPower: 2.7, ambient: 1.6, fill: 0.35 }],
+  [-10, { top: '#0c1628', bottom: '#2a3b55', sun: '#ffb070', sunPower: 0, ambient: 5.5, night: 1 }],
+  [-1, { top: '#47638c', bottom: '#dfae90', sun: '#ff8a45', sunPower: 0, ambient: 1.9, night: 0.75 }],
+  [6, { top: '#5a8dc2', bottom: '#f7d4a4', sun: '#ffa65c', sunPower: 2.6, ambient: 1.35, night: 0.15 }],
+  [25, { top: '#4481c2', bottom: '#d8e6ec', sun: '#ffe2b8', sunPower: 3.3, ambient: 1.45, night: 0 }],
+  [90, { top: '#3576bf', bottom: '#d2e4ef', sun: '#fff4e2', sunPower: 3.6, ambient: 1.45, night: 0 }],
 ]
 
 export function skyAt(altitude: number): SkyLook {
@@ -28,13 +31,12 @@ export function skyAt(altitude: number): SkyLook {
   const [[a0, from], [a1, to]] = [STOPS[i - 1], STOPS[i]]
   const t = (altitude - a0) / (a1 - a0)
   const mix = (p: string, q: string) => `#${new Color(p).lerp(new Color(q), t).getHexString()}`
-  const between = (p: number, q: number) => p + (q - p) * t
   return {
     top: mix(from.top, to.top),
     bottom: mix(from.bottom, to.bottom),
     sun: mix(from.sun, to.sun),
-    sunPower: between(from.sunPower, to.sunPower),
-    ambient: between(from.ambient, to.ambient),
-    fill: between(from.fill, to.fill),
+    sunPower: MathUtils.lerp(from.sunPower, to.sunPower, t),
+    ambient: MathUtils.lerp(from.ambient, to.ambient, t),
+    night: MathUtils.lerp(from.night, to.night, t),
   }
 }

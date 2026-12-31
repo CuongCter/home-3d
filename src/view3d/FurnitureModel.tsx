@@ -8,8 +8,9 @@ import { roomContains } from '../model/rooms'
 import { isOutdoors } from '../model/solids'
 import type { Furniture, Plan, Vec } from '../model/types'
 import { floorElevation, planOf, useStore, type WallMode } from '../store'
-import { furnitureGeometry } from './furnitureGeometry'
+import { disposeMesh, furnitureGeometry } from './furnitureGeometry'
 import { M } from './geometry'
+import { Live } from './Live'
 import { materials } from './materials'
 
 const SNAP = { tol: 180, grid: 50 }
@@ -68,18 +69,14 @@ export function FurnitureLayer({ plan, index, voids, mode, interactive, stairsOn
 }
 
 function FurnitureBody({ f }: { f: Furniture }) {
-  const mesh = useMemo(() => furnitureGeometry(f.type, f.w, f.d, f.h, f.color, f.flip), [f.type, f.w, f.d, f.h, f.color, f.flip])
-  useEffect(
-    () => () => {
-      mesh.solid.dispose()
-      mesh.glass?.dispose()
-    },
-    [mesh],
-  )
+  const mesh = useMemo(() => furnitureGeometry(f.type, f.w, f.d, f.h, f.color, f.flip, true), [f.type, f.w, f.d, f.h, f.color, f.flip])
+  useEffect(() => () => disposeMesh(mesh), [mesh])
   return (
     <group position={[f.x * M, f.z * M, f.y * M]} rotation-y={(-f.angle * Math.PI) / 180}>
       <mesh geometry={mesh.solid} material={mesh.materials} castShadow receiveShadow />
+      {mesh.layers.map((l, i) => <mesh key={i} geometry={l.geometry} material={l.material} castShadow={l.casts} receiveShadow />)}
       {mesh.glass && <mesh geometry={mesh.glass} material={materials.glass} />}
+      <Live f={f} />
     </group>
   )
 }

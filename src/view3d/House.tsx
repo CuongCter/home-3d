@@ -16,7 +16,8 @@ import type { WallShape } from '../model/walls'
 import { useStore, type Selection, type WallMode } from '../store'
 import { FurnitureLayer, Placement } from './FurnitureModel'
 import { convexPieces, floorGeometry, M, prismGeometry, useGeometry } from './geometry'
-import { materials, paintMaterial, useFloorMaterials } from './materials'
+import { Turf } from './Landscape'
+import { materials, paintMaterial, useFloorMaterial } from './materials'
 import { OpeningModel } from './OpeningModel'
 import { RoofModel } from './RoofModel'
 
@@ -115,7 +116,6 @@ const FloorModel = memo(function FloorModel({ plan, index, below, above, mode, s
   const chosen = useStore((s) => s.selection)
   const selection = isActive ? chosen : null
   const { shapes, rooms } = derive(plan)
-  const floors = useFloorMaterials()
   const voids = stairVoids(below)
   const fills = junctionFills(plan, shapes)
 
@@ -152,7 +152,6 @@ const FloorModel = memo(function FloorModel({ plan, index, below, above, mode, s
             key={r.label.id}
             room={r}
             voids={voids}
-            material={floors[floorOf(r.label)]}
             selected={selection?.type === 'room' && selection.id === r.label.id}
             onPick={interactive ? index : null}
           />
@@ -161,6 +160,7 @@ const FloorModel = memo(function FloorModel({ plan, index, below, above, mode, s
         <WallModel
           key={shape.wall.id}
           shape={shape}
+          floor={index}
           openings={openings.get(shape.wall.id) ?? NONE}
           fills={fills.get(shape.wall.id) ?? NO_PRISMS}
           rooms={rooms}
@@ -178,6 +178,7 @@ const FloorModel = memo(function FloorModel({ plan, index, below, above, mode, s
           <RoofModel plan={plan} above={above} visible={roof === 'solid' && !shadowOnly} />
         </>
       )}
+      {!shadowOnly && <Turf plan={plan} />}
       {!shadowOnly && (
         <FurnitureLayer plan={plan} index={index} voids={voids} mode={mode} interactive={interactive} stairsOnly={!furnished} />
       )}
@@ -207,13 +208,13 @@ function Ceiling({ plan, above, visible }: { plan: Plan; above?: Plan; visible: 
   return <mesh geometry={geometry} material={visible ? [materials.ceiling, materials.slab] : materials.hidden} castShadow receiveShadow raycast={noRaycast} />
 }
 
-function Floor({ room, voids, material, selected, onPick }: {
+function Floor({ room, voids, selected, onPick }: {
   room: Room
   voids: Vec[][]
-  material: Mesh['material']
   selected: boolean
   onPick: number | null
 }) {
+  const material = useFloorMaterial(floorOf(room.label))
   const geometry = useGeometry(() => floorGeometry(room.outline, room.holes, voids), [room, voids])
   const outline = useMemo(
     () => [...room.outline, room.outline[0]].map((p): [number, number, number] => [p.x * M, 0.02, p.y * M]),
@@ -232,8 +233,9 @@ function Floor({ room, voids, material, selected, onPick }: {
   )
 }
 
-const WallModel = memo(function WallModel({ shape, openings, fills, rooms, facade, mode, shadowOnly, onPick, selected, selectedOpening }: {
+const WallModel = memo(function WallModel({ shape, floor, openings, fills, rooms, facade, mode, shadowOnly, onPick, selected, selectedOpening }: {
   shape: WallShape
+  floor: number
   openings: Opening[]
   /** Những mẩu tường nằm trên đầu lan can nối vào tường này. */
   fills: Prism[]
@@ -280,7 +282,7 @@ const WallModel = memo(function WallModel({ shape, openings, fills, rooms, facad
   // Thứ tự theo WALL_FACES: má cửa, mặt trên, mặt trái, mặt phải.
   const skin = selected
     ? Array(4).fill(materials.selected)
-    : [materials.wall, materials.cap, paint(sides.left), paint(sides.right)]
+    : [materials.wall, mode === 'full' ? paintMaterial(facade) : materials.cap, paint(sides.left), paint(sides.right)]
 
   useFrame(({ camera }) => {
     if (!wall.current || !base.current || !parts.current) return
@@ -307,7 +309,7 @@ const WallModel = memo(function WallModel({ shape, openings, fills, rooms, facad
       <group ref={parts}>
         {openings.map((o) => (
           <group key={o.id} onClick={onPick === null ? undefined : (e) => !hidden.current && pick(e, onPick, { type: 'opening', id: o.id })}>
-            <OpeningModel o={o} shape={shape} top={top} outside={outside} selected={selectedOpening === o.id} />
+            <OpeningModel o={o} shape={shape} top={top} outside={outside} floor={floor} selected={selectedOpening === o.id} />
           </group>
         ))}
       </group>

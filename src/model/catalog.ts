@@ -290,6 +290,26 @@ export const CATALOG: CatalogItem[] = [
     ],
   },
   {
+    type: 'fan', name: 'Quạt trần', group: 'living', w: 1300, d: 1300, h: 450, z: 2550, color: WALNUT,
+    parts: (w, d, h) => [
+      cyl('metal', 0, 0, 40, 240, 240, 150),
+      cyl('metal', 0, 0, 180, 30, 30, h - 180),
+      cyl('glow', 0, 0, 0, 170, 170, 44),
+      box('main', 0, 0, 90, w, 140, 14),
+      box('main', 0, 0, 90, 140, d, 14),
+    ],
+  },
+  {
+    type: 'curtain', name: 'Rèm cửa', group: 'living', w: 2000, d: 160, h: 2600, hug: true, flat: true, color: CREAM,
+    parts: (w, d, h) => {
+      const each = Math.max(160, w * 0.27)
+      return [
+        { ...cyl('metal', 0, 0, h - 47, w, 26, 26), lying: true },
+        ...[-1, 1].map((i) => soft('main', i * (w / 2 - 30 - each / 2), 0, 15, each, d - 40, h - 75)),
+      ]
+    },
+  },
+  {
     type: 'daybed', name: 'Sập gỗ', group: 'living', w: 1900, d: 1250, h: 480, hug: true, color: WALNUT,
     parts: (w, d, h) => [
       ...legs('main', w, d, h - 170, 130, 20),
@@ -584,6 +604,15 @@ export const CATALOG: CatalogItem[] = [
       ball('leaf', -w * 0.21, d * 0.14, h * 0.46, w * 0.58, d * 0.58, h * 0.36),
       ball('leaf', w * 0.02, d * 0.06, h * 0.64, w * 0.56, d * 0.56, h * 0.36),
       ball('leaf', -w * 0.08, -d * 0.24, h * 0.42, w * 0.5, d * 0.5, h * 0.32),
+    ],
+  },
+  {
+    type: 'palm', name: 'Cây cau', group: 'garden', w: 2400, d: 2400, h: 4200, color: MOSS,
+    footprint: () => [{ x: 0, y: 0, w: 300, d: 300 }],
+    parts: (w, d, h) => [
+      { ...cyl('wood', 0, 0, 0, 170, 170, h * 0.72), taper: 0.7 },
+      { ...cyl('leaf', 0, 0, h * 0.7, 130, 130, h * 0.14), taper: 0.6 },
+      ball('leaf', 0, 0, h * 0.72, w, d, h * 0.28),
     ],
   },
   {

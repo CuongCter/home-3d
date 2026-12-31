@@ -278,7 +278,21 @@ function build(plan: Plan, above: Plan | undefined, roof: Roof): RoofShape {
           eave[ends[1]] = 0
         }
       }
-    } else for (const side of ends) eave[side] = GABLET_OVERHANG
+    } else
+      for (const side of ends) {
+        eave[side] = GABLET_OVERHANG
+        // Khối rộng hơn cùng đầu nhà đã có hồi trùm lên hồi này, nên lùi nó vào trong cho khuất.
+        const end = inward(s, side)
+        const hidden = others.some((o) => {
+          if (along(o) !== longX || half(o) < half(s) + 5) return false
+          const wider = longX ? o.y0 <= s.y0 + 5 && o.y1 >= s.y1 - 5 : o.x0 <= s.x0 + 5 && o.x1 >= s.x1 - 5
+          return wider && Math.abs(end({ x: side === 'w' ? o.x0 : o.x1, y: side === 'n' ? o.y0 : o.y1 })) < 5
+        })
+        if (!hidden) continue
+        gabled.delete(side)
+        eave[side] = 0
+        g = grow(g, { w: 0, e: 0, n: 0, s: 0, [side]: -600 })
+      }
     lay(g, lean, slopes, eave, others)
 
     const low = Object.values(lean).some(Boolean)

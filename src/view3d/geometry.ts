@@ -31,6 +31,7 @@ export const WALL_FACES: WallFace[] = ['body', 'cap', 'left', 'right']
 export function prismGeometry(prisms: Prism[], top: number, side?: Vec): BufferGeometry {
   const position: Record<WallFace, number[]> = { body: [], cap: [], left: [], right: [] }
   const normal: Record<WallFace, number[]> = { body: [], cap: [], left: [], right: [] }
+  const uv: Record<WallFace, number[]> = { body: [], cap: [], left: [], right: [] }
 
   for (const { poly, z0, z1 } of prisms) {
     let ring = clean(poly)
@@ -45,6 +46,8 @@ export function prismGeometry(prisms: Prism[], top: number, side?: Vec): BufferG
       for (const [v, z] of [[p, z0], [p, z1], [q, z1], [p, z0], [q, z1], [q, z0]] as const) {
         position[face].push(v.x * M, z * M, v.y * M)
         normal[face].push(n.x, 0, n.y)
+        // Vân tính theo mm dọc tường, gốc chung cho cả nhà nên các mảng cạnh nhau liền mạch.
+        uv[face].push(v.x * n.y - v.y * n.x, z)
       }
     })
     const up = trianglesUp(ring)
@@ -52,20 +55,23 @@ export function prismGeometry(prisms: Prism[], top: number, side?: Vec): BufferG
     for (const v of up) {
       position[lid].push(v.x * M, z1 * M, v.y * M)
       normal[lid].push(0, 1, 0)
+      uv[lid].push(v.x, v.y)
     }
     // Khối đứng trên sàn thì mặt dưới không bao giờ thấy.
     if (z0 !== 0)
       for (const v of up.toReversed()) {
         position.body.push(v.x * M, z0 * M, v.y * M)
         normal.body.push(0, -1, 0)
+        uv.body.push(v.x, v.y)
       }
   }
 
   const g = new BufferGeometry()
-  const join = (chunks: Record<WallFace, number[]>) =>
-    new Float32BufferAttribute(WALL_FACES.flatMap((f) => chunks[f]), 3)
+  const join = (chunks: Record<WallFace, number[]>, size = 3) =>
+    new Float32BufferAttribute(WALL_FACES.flatMap((f) => chunks[f]), size)
   g.setAttribute('position', join(position))
   g.setAttribute('normal', join(normal))
+  g.setAttribute('uv', join(uv, 2))
   let start = 0
   WALL_FACES.forEach((f, i) => {
     const count = position[f].length / 3

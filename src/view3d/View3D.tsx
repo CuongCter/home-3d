@@ -1,7 +1,8 @@
 import { OrbitControls } from '@react-three/drei'
-import { Canvas, useThree } from '@react-three/fiber'
-import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { MathUtils, Vector3, type DirectionalLight, type PerspectiveCamera } from 'three'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { MathUtils, NeutralToneMapping, Vector3, type DirectionalLight, type PerspectiveCamera } from 'three'
+import { setGraphics, useGraphics } from '../graphics'
 import { registerCapture } from '../export/modelCapture'
 import { canvasToPng } from '../export/rasterize'
 import { clearHeight, elevations, isEmptyProject } from '../model/storeys'
@@ -9,9 +10,15 @@ import { houseTop, isPitched, roofShape } from '../model/roof'
 import { dayNumber, DEFAULT_SITE, planDirection, sunPosition } from '../model/sun'
 import type { Plan } from '../model/types'
 import { usePlan, useStore, type FloorsShown, type WallMode } from '../store'
+import { floorOf } from '../editor/floors'
+import { derive } from '../model/plan'
+import { Clock, Lamps, Sky } from './Atmosphere'
 import { M } from './geometry'
 import { House } from './House'
+import { Landscape } from './Landscape'
 import { loadFloors } from './materials'
+import { aim, eye } from './motion'
+import { Post } from './Post'
 import { DAYLIGHT, skyAt } from './sky'
 import { SunPanel } from './SunPanel'
 import { startWalk, stopWalk, WalkPad, WalkRig } from './Walk'
@@ -32,7 +39,7 @@ function useSky() {
   const sun = useStore((s) => s.sun)
   const site = useStore((s) => s.project.site) ?? DEFAULT_SITE
   return useMemo(() => {
-    if (!sun.on) return { look: DAYLIGHT, direction: new Vector3(-0.5, 1.9, 0.8).normalize() }
+    if (!sun.on) return { look: DAYLIGHT, direction: new Vector3(-0.62, 1.45, 0.92).normalize() }
     const { altitude, azimuth } = sunPosition(site.city, dayNumber(sun.day), sun.minutes)
     const flat = planDirection(site.north, azimuth)
     // Dưới chân trời thì nắng đã tắt, chỉ cần một hướng hợp lệ cho đèn.
@@ -50,6 +57,7 @@ export default function View3D() {
   const storeys = useStore((s) => s.project.floors.length)
   const floorName = usePlan().name
   const { look } = useSky()
+  const [picturing, setPicturing] = useState(false)
   // Rời phần 3D thì thôi đi dạo, để phím tắt của mặt bằng hoạt động lại.
   useEffect(() => stopWalk, [])
 
@@ -71,24 +79,30 @@ export default function View3D() {
     >
       <GraphicsGuard>
         <Canvas
-          flat
+          onCreated={({ gl }) => {
+            gl.toneMapping = NeutralToneMapping
+            gl.toneMappingExposure = 1
+          }}
           shadows="percentage"
           frameloop="demand"
           dpr={[1, 2]}
-          camera={{ fov: 38, near: 0.1, far: 500 }}
+          camera={{ fov: 38, near: 0.1, far: 900 }}
           onPointerMissed={(e) => {
             const s = useStore.getState()
             if (e.type === 'click' && !s.placing && !s.walking) s.select(null)
           }}
         >
+          <Clock />
           <Lighting />
           <House />
+          <Post />
           {walking ? <WalkRig /> : <CameraRig />}
           <CaptureBridge />
         </Canvas>
       </GraphicsGuard>
       {sun.on && <SunPanel />}
       <div className="view3d-dock">
+        {picturing && <PicturePanel onClose={() => setPicturing(false)} />}
         <div className="view3d-controls">
           {walking ? (
             <>
@@ -124,14 +138,34 @@ export default function View3D() {
               <button className="button" title="Vừa khung nhìn (F)" onClick={() => useStore.getState().fitModel()}>Vừa khung</button>
             </>
           )}
-          <button className="button" aria-pressed={sun.on} title="Xem nắng chiếu vào nhà theo giờ" onClick={() => useStore.setState({ sun: { ...sun, on: !sun.on } })}>
+          <button className="button" aria-pressed={sun.on} title="Xem nắng và ánh đèn trong nhà theo giờ" onClick={() => useStore.setState({ sun: { ...sun, on: !sun.on } })}>
             Nắng
+          </button>
+          <button className="button" aria-expanded={picturing} aria-pressed={picturing} title="Chuyển động và độ chi tiết của hình 3D" onClick={() => setPicturing(!picturing)}>
+            Hình ảnh
           </button>
           <button className="button" onClick={walking ? stopWalk : startWalk} title={walking ? 'Esc' : 'Bước vào nhà và nhìn ngang tầm mắt'}>
             {walking ? 'Ra khỏi nhà' : 'Đi dạo'}
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Bật tắt những thứ làm hình đẹp hơn nhưng tốn máy hơn. */
+function PicturePanel({ onClose }: { onClose: () => void }) {
+  const { motion, rich } = useGraphics()
+  return (
+    <div className="picture-panel" role="group" aria-label="Hình ảnh" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <label>
+        <input type="checkbox" checked={motion} onChange={(e) => setGraphics({ motion: e.target.checked })} />
+        <span>Chuyển động<small>Gió lay cây cỏ, mặt nước, mây, cá, lửa và quạt</small></span>
+      </label>
+      <label>
+        <input type="checkbox" checked={rich} onChange={(e) => setGraphics({ rich: e.target.checked })} />
+        <span>Chi tiết cao<small>Bóng ở góc khuất, quầng sáng và cỏ rậm. Tắt đi nếu máy chạy chậm</small></span>
+      </label>
     </div>
   )
 }
@@ -190,12 +224,17 @@ function Lighting() {
   const project = useStore((s) => s.project)
   const { floors } = project
   const { look, direction } = useSky()
-  // Trong nhà kín trần chỉ còn ánh sáng tản, mắt người vào nhà cũng tự quen dần với chỗ tối.
   const walking = useStore((s) => s.walking)
   const { x, z, radius } = useMemo(() => extent(floors), [floors])
   const middle = useMemo(() => (houseTop(project) * M) / 2, [project])
   const sun = useRef<DirectionalLight>(null)
   const reach = Math.hypot(radius, middle) + 1.5
+  useFrame(({ camera, controls }) => {
+    eye.value.copy(camera.position)
+    const target = (controls as Controls | null)?.target
+    if (walking || !target) aim.value.w = 0
+    else aim.value.set(target.x, target.y, target.z, radius)
+  }, -0.5)
   useEffect(() => {
     const light = sun.current!
     light.target.position.set(x, middle, z)
@@ -204,14 +243,16 @@ function Lighting() {
   }, [x, z, middle, reach])
   return (
     <>
-      <hemisphereLight args={['#ffffff', '#ece6da', look.ambient * (walking ? 1.35 : 1)]} />
+      <Sky look={look} direction={direction} />
+      <Lamps look={look} />
+      <Landscape night={look.night} />
       <directionalLight
         ref={sun}
         color={look.sun}
         intensity={look.sunPower}
         position={[x + direction.x * reach * 2, middle + direction.y * reach * 2, z + direction.z * reach * 2]}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[4096, 4096]}
         shadow-camera-left={-reach}
         shadow-camera-right={reach}
         shadow-camera-top={reach}
@@ -222,12 +263,6 @@ function Lighting() {
         shadow-normalBias={0.03}
         shadow-radius={3}
       />
-      {/* Đèn phụ không đổ bóng, giữ cho các mặt tường khuất nắng vẫn sáng và tách khối. */}
-      <directionalLight color="#eaf3ff" intensity={look.fill} position={[x + reach, reach * 0.6, z + reach * 0.3]} />
-      <mesh rotation-x={-Math.PI / 2} position={[x, -0.152, z]} receiveShadow>
-        <planeGeometry args={[reach * 30, reach * 30]} />
-        <shadowMaterial opacity={0.16} />
-      </mesh>
     </>
   )
 }
@@ -320,7 +355,7 @@ function CameraRig() {
 
 const MAX_SIDE = 4096
 
-/** Vẽ lại cảnh ở độ phân giải cao rồi ghép lên nền trời, không kèm khung chọn màu cam. */
+/** Vẽ lại cảnh ở độ phân giải cao, không kèm khung chọn màu cam. */
 function CaptureBridge() {
   const controls = useThree((s) => s.controls)
   const walking = useStore((s) => s.walking)
@@ -328,8 +363,8 @@ function CaptureBridge() {
   useEffect(() => {
     if (!controls && !walking) return
     return registerCapture(async (width) => {
-      await loadFloors().catch(() => {})
-      const { selection } = useStore.getState()
+      const { selection, project } = useStore.getState()
+      await loadFloors(new Set(project.floors.flatMap((f) => derive(f).rooms.map((r) => floorOf(r.label))))).catch(() => {})
       useStore.setState({ selection: null })
       try {
         // Chờ React cập nhật xong vật liệu và hoa văn sàn.
@@ -343,12 +378,6 @@ function CaptureBridge() {
           out.width = gl.domElement.width
           out.height = gl.domElement.height
           const ctx = out.getContext('2d')!
-          const sky = ctx.createLinearGradient(0, 0, 0, out.height)
-          const style = getComputedStyle(gl.domElement)
-          sky.addColorStop(0, style.getPropertyValue('--sky-top'))
-          sky.addColorStop(0.62, style.getPropertyValue('--sky-bottom'))
-          ctx.fillStyle = sky
-          ctx.fillRect(0, 0, out.width, out.height)
           // Phải chép ngay trong lượt này, vì trình duyệt sẽ xóa khung vẽ WebGL sau đó.
           ctx.drawImage(gl.domElement, 0, 0)
         } finally {

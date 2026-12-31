@@ -278,6 +278,10 @@ main { grid-area: main; position: relative; min-width: 0; }
 .view3d-controls .button[aria-pressed='true'] { background: var(--shutter); border-color: var(--shutter); color: #fff; }
 .view3d.walking canvas { cursor: grab; }
 .view3d.walking canvas:active { cursor: grabbing; }
+.picture-panel { display: grid; gap: 10px; width: min(300px, 100%); padding: 12px 14px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); font-size: 13.5px; }
+.picture-panel label { display: grid; grid-template-columns: auto 1fr; gap: 9px; align-items: start; cursor: pointer; }
+.picture-panel input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--shutter); }
+.picture-panel small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .walk-hint { flex: 1 1 200px; max-width: 330px; padding: 6px 11px; border-radius: 5px; background: var(--ink); color: #fff; }
 .walk-pad { display: grid; grid-template-columns: repeat(3, 40px); gap: 3px; }
 .walk-pad button { display: grid; place-items: center; height: 36px; padding: 0; border: 1px solid var(--rule); border-radius: 5px; background: var(--panel); touch-action: none; user-select: none; }
